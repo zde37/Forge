@@ -259,27 +259,35 @@ func TestHookManager(t *testing.T) {
 
 	// Check execution order (should be priority order: hook2, hook1, hook3)
 	mu.Lock()
-	defer mu.Unlock()
-
 	if len(executed) != 3 {
+		mu.Unlock()
 		t.Fatalf("Expected 3 hooks executed, got %d", len(executed))
 	}
 
 	if executed[0] != "hook2" || executed[1] != "hook1" || executed[2] != "hook3" {
+		mu.Unlock()
 		t.Errorf("Hooks executed in wrong order: %v", executed)
+		return
 	}
 
 	// Test disabling a hook
 	hook2.SetEnabled(false)
 	executed = []string{}
+	mu.Unlock() // Unlock before next Execute
+
 	err = manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
 	if err != nil {
 		t.Fatalf("Hook execution failed: %v", err)
 	}
 
+	mu.Lock()
 	if len(executed) != 2 {
+		mu.Unlock()
 		t.Errorf("Expected 2 hooks executed (hook2 disabled), got %d", len(executed))
+		return
 	}
+	executed = []string{}
+	mu.Unlock()
 
 	// Test unregistering a hook
 	err = manager.Unregister(plugin.HookBeforeBlockValidate, "hook1")
@@ -287,12 +295,13 @@ func TestHookManager(t *testing.T) {
 		t.Fatalf("Failed to unregister hook: %v", err)
 	}
 
-	executed = []string{}
 	err = manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
 	if err != nil {
 		t.Fatalf("Hook execution failed: %v", err)
 	}
 
+	mu.Lock()
+	defer mu.Unlock()
 	if len(executed) != 1 || executed[0] != "hook3" {
 		t.Errorf("Expected only hook3 executed, got %v", executed)
 	}
@@ -336,6 +345,7 @@ func TestEventBus(t *testing.T) {
 	// Track received events
 	var received []*plugin.Event
 	var mu sync.Mutex
+	eventReceived := make(chan struct{}, 3)
 
 	// Subscribe to block events
 	subID := eventBus.Subscribe(
@@ -344,6 +354,7 @@ func TestEventBus(t *testing.T) {
 			mu.Lock()
 			received = append(received, event)
 			mu.Unlock()
+			eventReceived <- struct{}{}
 			return nil
 		},
 	)
@@ -357,8 +368,16 @@ func TestEventBus(t *testing.T) {
 	eventBus.Publish(event2)
 	eventBus.Publish(event3) // Should not be received
 
-	// Give async handlers time to process
-	time.Sleep(10 * time.Millisecond)
+	// Wait for async handlers to process (with timeout)
+	timeout := time.After(1 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case <-eventReceived:
+			// Event processed
+		case <-timeout:
+			t.Fatal("Timeout waiting for events to be processed")
+		}
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -375,7 +394,14 @@ func TestEventBus(t *testing.T) {
 
 	received = []*plugin.Event{}
 	eventBus.Publish(event1)
-	time.Sleep(10 * time.Millisecond)
+
+	// Give a brief moment for any potential (erroneous) processing
+	select {
+	case <-eventReceived:
+		t.Error("Should not receive events after unsubscribe")
+	case <-time.After(100 * time.Millisecond):
+		// Expected - no event should be received
+	}
 
 	if len(received) != 0 {
 		t.Error("Should not receive events after unsubscribe")
@@ -420,6 +446,8 @@ func TestEventFilter(t *testing.T) {
 	eventBus := plugin.NewEventBus()
 
 	var received []*plugin.Event
+	var mu sync.Mutex
+	eventReceived := make(chan struct{}, 3)
 
 	// Subscribe with filter
 	filter := func(event *plugin.Event) bool {
@@ -430,7 +458,10 @@ func TestEventFilter(t *testing.T) {
 	eventBus.SubscribeWithFilter(
 		[]plugin.EventType{plugin.EventBlockProposed},
 		func(ctx context.Context, event *plugin.Event) error {
+			mu.Lock()
 			received = append(received, event)
+			mu.Unlock()
+			eventReceived <- struct{}{}
 			return nil
 		},
 		filter,
@@ -446,7 +477,19 @@ func TestEventFilter(t *testing.T) {
 	eventBus.Publish(event2)
 	eventBus.Publish(event3)
 
-	time.Sleep(10 * time.Millisecond)
+	// Wait for the 2 allowed events (with timeout)
+	timeout := time.After(1 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case <-eventReceived:
+			// Event processed
+		case <-timeout:
+			t.Fatal("Timeout waiting for filtered events")
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
 
 	if len(received) != 2 {
 		t.Errorf("Expected 2 filtered events, got %d", len(received))

@@ -117,7 +117,7 @@ func (w *BaseWorker) GetMetrics() interfaces.WorkerMetrics {
 	w.metrics.mu.RLock()
 	defer w.metrics.mu.RUnlock()
 
-	throughput := w.calculateThroughput()
+	throughput := w.calculateThroughputUnsafe()
 
 	return interfaces.WorkerMetrics{
 		TotalIterations:   w.metrics.jobsProcessed,
@@ -201,11 +201,9 @@ func (w *BaseWorker) updateMetrics(success bool, duration time.Duration) {
 	w.metrics.lastJobTime = time.Now()
 }
 
-// calculateThroughput calculates the worker's throughput
-func (w *BaseWorker) calculateThroughput() float64 {
-	w.metrics.mu.RLock()
-	defer w.metrics.mu.RUnlock()
-
+// calculateThroughputUnsafe calculates the worker's throughput
+// Must be called with w.metrics.mu held (either RLock or Lock)
+func (w *BaseWorker) calculateThroughputUnsafe() float64 {
 	if w.metrics.jobsProcessed == 0 || w.metrics.totalDuration == 0 {
 		return 0.0
 	}
@@ -241,7 +239,6 @@ type BasicWorkResult struct {
 	throughput float64
 	timestamp  time.Time
 	metadata   map[string]any
-	err        error
 }
 
 // NewBasicWorkResult creates a new basic work result
@@ -329,11 +326,17 @@ type BasicWorkPackage struct {
 	jobID      string
 	workType   string
 	data       []byte
+	block      interfaces.Block
+	target     []byte
+	difficulty uint64
 	metadata   map[string]any
 	priority   int
 	deadline   time.Time
 	retryCount int
 	maxRetries int
+	createdAt  time.Time
+	parameters map[string]any
+	timeout    time.Duration
 }
 
 // NewBasicWorkPackage creates a new basic work package
@@ -345,6 +348,9 @@ func NewBasicWorkPackage(jobID, workType string, data []byte) *BasicWorkPackage 
 		metadata:   make(map[string]any),
 		priority:   0,
 		maxRetries: 3,
+		createdAt:  time.Now(),
+		parameters: make(map[string]any),
+		timeout:    30 * time.Second,
 	}
 }
 
@@ -406,4 +412,73 @@ func (p *BasicWorkPackage) IncrementRetry() {
 // GetRetryCount returns the current retry count
 func (p *BasicWorkPackage) GetRetryCount() int {
 	return p.retryCount
+}
+
+// GetBlockTemplate returns the block template
+func (p *BasicWorkPackage) GetBlockTemplate() interfaces.Block {
+	return p.block
+}
+
+// SetBlockTemplate sets the block template
+func (p *BasicWorkPackage) SetBlockTemplate(block interfaces.Block) {
+	p.block = block
+}
+
+// GetTarget returns the target/threshold
+func (p *BasicWorkPackage) GetTarget() []byte {
+	return p.target
+}
+
+// SetTarget sets the target/threshold
+func (p *BasicWorkPackage) SetTarget(target []byte) {
+	p.target = target
+}
+
+// GetDifficulty returns the difficulty
+func (p *BasicWorkPackage) GetDifficulty() uint64 {
+	return p.difficulty
+}
+
+// SetDifficulty sets the difficulty
+func (p *BasicWorkPackage) SetDifficulty(difficulty uint64) {
+	p.difficulty = difficulty
+}
+
+// GetCreatedAt returns when the work package was created
+func (p *BasicWorkPackage) GetCreatedAt() time.Time {
+	return p.createdAt
+}
+
+// GetParameters returns consensus-specific parameters
+func (p *BasicWorkPackage) GetParameters() map[string]any {
+	return p.parameters
+}
+
+// SetParameters sets consensus-specific parameters
+func (p *BasicWorkPackage) SetParameters(params map[string]any) {
+	p.parameters = params
+}
+
+// GetTimeout returns the processing timeout duration
+func (p *BasicWorkPackage) GetTimeout() time.Duration {
+	return p.timeout
+}
+
+// IsStale checks if this work package is outdated
+func (p *BasicWorkPackage) IsStale() bool {
+	if p.deadline.IsZero() {
+		return false
+	}
+	return time.Now().After(p.deadline)
+}
+
+// Validate checks if the work package is valid
+func (p *BasicWorkPackage) Validate() error {
+	if p.jobID == "" {
+		return fmt.Errorf("job ID cannot be empty")
+	}
+	if p.workType == "" {
+		return fmt.Errorf("work type cannot be empty")
+	}
+	return nil
 }

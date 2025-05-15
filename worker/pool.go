@@ -156,6 +156,7 @@ func (p *Pool) Start(ctx context.Context) error {
 	}
 
 	p.running = true
+	p.stopChan = make(chan struct{}) // Recreate stop channel for each start
 	workers := make([]interfaces.Worker, len(p.workers))
 	copy(workers, p.workers)
 	p.mu.Unlock()
