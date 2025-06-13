@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/interfaces"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
@@ -17,14 +19,8 @@ func TestNewValidator(t *testing.T) {
 	mockCalc := mocks.NewMockDifficultyCalculator(ctrl)
 
 	validator := NewValidator(mockCalc)
-
-	if validator == nil {
-		t.Fatal("NewValidator returned nil")
-	}
-
-	if validator.calculator != mockCalc {
-		t.Error("Calculator not set correctly")
-	}
+	require.NotNil(t, validator, "NewValidator returned nil")
+	assert.Equal(t, mockCalc, validator.calculator, "Calculator not set correctly")
 }
 
 func TestValidateBlockDifficultyGenesisBlock(t *testing.T) {
@@ -41,10 +37,7 @@ func TestValidateBlockDifficultyGenesisBlock(t *testing.T) {
 	mockBlock.EXPECT().GetDifficulty().Return(any(uint64(1)))
 
 	err := validator.ValidateBlockDifficulty(mockBlock, nil)
-
-	if err != nil {
-		t.Errorf("ValidateBlockDifficulty failed for genesis block: %v", err)
-	}
+	assert.NoError(t, err, "ValidateBlockDifficulty failed for genesis block")
 }
 
 func TestValidateBlockDifficultyGenesisWrongDifficulty(t *testing.T) {
@@ -61,10 +54,7 @@ func TestValidateBlockDifficultyGenesisWrongDifficulty(t *testing.T) {
 	mockBlock.EXPECT().GetDifficulty().Return(any(uint64(10)))
 
 	err := validator.ValidateBlockDifficulty(mockBlock, nil)
-
-	if err == nil {
-		t.Error("Expected error for genesis block with wrong difficulty")
-	}
+	assert.Error(t, err, "Expected error for genesis block with wrong difficulty")
 }
 
 func TestValidateBlockDifficultyNilBlock(t *testing.T) {
@@ -76,10 +66,7 @@ func TestValidateBlockDifficultyNilBlock(t *testing.T) {
 	validator := NewValidator(mockCalc)
 
 	err := validator.ValidateBlockDifficulty(nil, nil)
-
-	if err == nil {
-		t.Error("Expected error for nil block")
-	}
+	assert.Error(t, err, "Expected error for nil block")
 }
 
 func TestValidateBlockDifficultyInvalidType(t *testing.T) {
@@ -94,10 +81,7 @@ func TestValidateBlockDifficultyInvalidType(t *testing.T) {
 	mockBlock.EXPECT().GetDifficulty().Return(any("not-a-uint64"))
 
 	err := validator.ValidateBlockDifficulty(mockBlock, nil)
-
-	if err == nil {
-		t.Error("Expected error for non-uint64 difficulty")
-	}
+	assert.Error(t, err, "Expected error for non-uint64 difficulty")
 }
 
 func TestValidateBlockDifficultyWithPreviousBlocks(t *testing.T) {
@@ -119,10 +103,7 @@ func TestValidateBlockDifficultyWithPreviousBlocks(t *testing.T) {
 	previousBlocks := []interfaces.Block{mockPrevBlock}
 
 	err := validator.ValidateBlockDifficulty(mockBlock, previousBlocks)
-
-	if err != nil {
-		t.Errorf("ValidateBlockDifficulty failed: %v", err)
-	}
+	assert.NoError(t, err, "ValidateBlockDifficulty failed")
 }
 
 func TestValidateBlockDifficultyIncorrect(t *testing.T) {
@@ -144,10 +125,7 @@ func TestValidateBlockDifficultyIncorrect(t *testing.T) {
 	previousBlocks := []interfaces.Block{mockPrevBlock}
 
 	err := validator.ValidateBlockDifficulty(mockBlock, previousBlocks)
-
-	if err == nil {
-		t.Error("Expected error for incorrect difficulty")
-	}
+	assert.Error(t, err, "Expected error for incorrect difficulty")
 }
 
 func TestValidateBlockDifficultyCalculationError(t *testing.T) {
@@ -170,9 +148,7 @@ func TestValidateBlockDifficultyCalculationError(t *testing.T) {
 
 	err := validator.ValidateBlockDifficulty(mockBlock, previousBlocks)
 
-	if err == nil {
-		t.Error("Expected error from difficulty calculation")
-	}
+	assert.Error(t, err, "Expected error from difficulty calculation")
 }
 
 func TestValidateDifficultyTransition(t *testing.T) {
@@ -189,10 +165,7 @@ func TestValidateDifficultyTransition(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	err := validator.ValidateDifficultyTransition(5, 10, []interfaces.Block{mockBlock})
-
-	if err != nil {
-		t.Errorf("ValidateDifficultyTransition failed: %v", err)
-	}
+	assert.NoError(t, err, "ValidateDifficultyTransition failed")
 }
 
 func TestValidateDifficultyTransitionInvalidOld(t *testing.T) {
@@ -206,9 +179,7 @@ func TestValidateDifficultyTransitionInvalidOld(t *testing.T) {
 
 	err := validator.ValidateDifficultyTransition(5, 10, nil)
 
-	if err == nil {
-		t.Error("Expected error for invalid old difficulty")
-	}
+	assert.Error(t, err, "Expected error for invalid old difficulty")
 }
 
 func TestValidateDifficultyTransitionInvalidNew(t *testing.T) {
@@ -223,9 +194,7 @@ func TestValidateDifficultyTransitionInvalidNew(t *testing.T) {
 
 	err := validator.ValidateDifficultyTransition(5, 10, nil)
 
-	if err == nil {
-		t.Error("Expected error for invalid new difficulty")
-	}
+	assert.Error(t, err, "Expected error for invalid new difficulty")
 }
 
 func TestValidateDifficultyTransitionIncorrect(t *testing.T) {
@@ -243,9 +212,7 @@ func TestValidateDifficultyTransitionIncorrect(t *testing.T) {
 
 	err := validator.ValidateDifficultyTransition(5, 15, []interfaces.Block{mockBlock})
 
-	if err == nil {
-		t.Error("Expected error for incorrect difficulty transition")
-	}
+	assert.Error(t, err, "Expected error for incorrect difficulty transition")
 }
 
 func TestValidateDifficultyRange(t *testing.T) {
@@ -258,10 +225,7 @@ func TestValidateDifficultyRange(t *testing.T) {
 	validator := NewValidator(mockCalc)
 
 	err := validator.ValidateDifficultyRange(10)
-
-	if err != nil {
-		t.Errorf("ValidateDifficultyRange failed: %v", err)
-	}
+	assert.NoError(t, err, "ValidateDifficultyRange failed")
 }
 
 func TestValidateDifficultyRangeInvalid(t *testing.T) {
@@ -275,9 +239,7 @@ func TestValidateDifficultyRangeInvalid(t *testing.T) {
 
 	err := validator.ValidateDifficultyRange(10)
 
-	if err == nil {
-		t.Error("Expected error for out of range difficulty")
-	}
+	assert.Error(t, err, "Expected error for out of range difficulty")
 }
 
 func TestGetExpectedDifficulty(t *testing.T) {
@@ -292,14 +254,8 @@ func TestGetExpectedDifficulty(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	difficulty, err := validator.GetExpectedDifficulty(5, []interfaces.Block{mockBlock})
-
-	if err != nil {
-		t.Errorf("GetExpectedDifficulty failed: %v", err)
-	}
-
-	if difficulty != 10 {
-		t.Errorf("Expected difficulty 10, got %d", difficulty)
-	}
+	require.NoError(t, err, "GetExpectedDifficulty failed")
+	assert.Equal(t, uint64(10), difficulty, "Expected difficulty 10")
 }
 
 func TestGetExpectedDifficultyError(t *testing.T) {
@@ -315,9 +271,7 @@ func TestGetExpectedDifficultyError(t *testing.T) {
 
 	_, err := validator.GetExpectedDifficulty(5, []interfaces.Block{mockBlock})
 
-	if err == nil {
-		t.Error("Expected error from GetExpectedDifficulty")
-	}
+	assert.Error(t, err, "Expected error from GetExpectedDifficulty")
 }
 
 func TestEstimateDifficulty(t *testing.T) {
@@ -332,10 +286,7 @@ func TestEstimateDifficulty(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	difficulty := validator.EstimateDifficulty(5, []interfaces.Block{mockBlock})
-
-	if difficulty != 10 {
-		t.Errorf("Expected estimated difficulty 10, got %d", difficulty)
-	}
+	assert.Equal(t, uint64(10), difficulty, "Expected estimated difficulty 10")
 }
 
 func TestGetDifficultyStats(t *testing.T) {
@@ -352,39 +303,17 @@ func TestGetDifficultyStats(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	stats, err := validator.GetDifficultyStats(5, []interfaces.Block{mockBlock})
+	require.NoError(t, err, "GetDifficultyStats failed")
+	require.NotNil(t, stats, "Stats should not be nil")
 
-	if err != nil {
-		t.Errorf("GetDifficultyStats failed: %v", err)
-	}
-
-	if stats == nil {
-		t.Fatal("Stats should not be nil")
-	}
-
-	if stats.CurrentDifficulty != 5 {
-		t.Errorf("Expected current difficulty 5, got %d", stats.CurrentDifficulty)
-	}
-
-	if stats.NextDifficulty != 10 {
-		t.Errorf("Expected next difficulty 10, got %d", stats.NextDifficulty)
-	}
-
-	if stats.MinDifficulty != 1 {
-		t.Errorf("Expected min difficulty 1, got %d", stats.MinDifficulty)
-	}
-
-	if stats.MaxDifficulty != 100 {
-		t.Errorf("Expected max difficulty 100, got %d", stats.MaxDifficulty)
-	}
+	assert.Equal(t, uint64(5), stats.CurrentDifficulty, "Expected current difficulty 5")
+	assert.Equal(t, uint64(10), stats.NextDifficulty, "Expected next difficulty 10")
+	assert.Equal(t, uint64(1), stats.MinDifficulty, "Expected min difficulty 1")
+	assert.Equal(t, uint64(100), stats.MaxDifficulty, "Expected max difficulty 100")
 
 	expectedRatio := float64(10) / float64(5)
-	if stats.ChangeRatio != expectedRatio {
-		t.Errorf("Expected change ratio %f, got %f", expectedRatio, stats.ChangeRatio)
-	}
-
-	if !stats.IsAdjustmentBlock {
-		t.Error("Should be an adjustment block when difficulty changes")
-	}
+	assert.Equal(t, expectedRatio, stats.ChangeRatio, "Expected change ratio mismatch")
+	assert.True(t, stats.IsAdjustmentBlock, "Should be an adjustment block when difficulty changes")
 }
 
 func TestGetDifficultyStatsNoAdjustment(t *testing.T) {
@@ -401,18 +330,10 @@ func TestGetDifficultyStatsNoAdjustment(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	stats, err := validator.GetDifficultyStats(5, []interfaces.Block{mockBlock})
+	require.NoError(t, err, "GetDifficultyStats failed")
 
-	if err != nil {
-		t.Errorf("GetDifficultyStats failed: %v", err)
-	}
-
-	if stats.IsAdjustmentBlock {
-		t.Error("Should not be an adjustment block when difficulty stays the same")
-	}
-
-	if stats.ChangeRatio != 1.0 {
-		t.Errorf("Expected change ratio 1.0, got %f", stats.ChangeRatio)
-	}
+	assert.False(t, stats.IsAdjustmentBlock, "Should not be an adjustment block when difficulty stays the same")
+	assert.Equal(t, 1.0, stats.ChangeRatio, "Expected change ratio 1.0")
 }
 
 func TestGetDifficultyStatsZeroCurrentDifficulty(t *testing.T) {
@@ -429,14 +350,9 @@ func TestGetDifficultyStatsZeroCurrentDifficulty(t *testing.T) {
 	mockBlock := mocks.NewMockBlock(ctrl)
 
 	stats, err := validator.GetDifficultyStats(0, []interfaces.Block{mockBlock})
+	require.NoError(t, err, "GetDifficultyStats failed")
 
-	if err != nil {
-		t.Errorf("GetDifficultyStats failed: %v", err)
-	}
-
-	if stats.ChangeRatio != 1.0 {
-		t.Errorf("Expected change ratio 1.0 for zero current difficulty, got %f", stats.ChangeRatio)
-	}
+	assert.Equal(t, 1.0, stats.ChangeRatio, "Expected change ratio 1.0 for zero current difficulty")
 }
 
 func TestGetDifficultyStatsError(t *testing.T) {
@@ -452,9 +368,7 @@ func TestGetDifficultyStatsError(t *testing.T) {
 
 	_, err := validator.GetDifficultyStats(5, []interfaces.Block{mockBlock})
 
-	if err == nil {
-		t.Error("Expected error from GetDifficultyStats")
-	}
+	assert.Error(t, err, "Expected error from GetDifficultyStats")
 }
 
 func TestValidateBlockDifficultyInvalidBlockDifficulty(t *testing.T) {
@@ -471,9 +385,7 @@ func TestValidateBlockDifficultyInvalidBlockDifficulty(t *testing.T) {
 
 	err := validator.ValidateBlockDifficulty(mockBlock, nil)
 
-	if err == nil {
-		t.Error("Expected error for invalid block difficulty value")
-	}
+	assert.Error(t, err, "Expected error for invalid block difficulty value")
 }
 
 func TestValidateBlockDifficultyPreviousBlockInvalidType(t *testing.T) {
@@ -495,9 +407,7 @@ func TestValidateBlockDifficultyPreviousBlockInvalidType(t *testing.T) {
 
 	err := validator.ValidateBlockDifficulty(mockBlock, previousBlocks)
 
-	if err == nil {
-		t.Error("Expected error for previous block with non-uint64 difficulty")
-	}
+	assert.Error(t, err, "Expected error for previous block with non-uint64 difficulty")
 }
 
 func TestDifficultyStatsStruct(t *testing.T) {
@@ -510,29 +420,12 @@ func TestDifficultyStatsStruct(t *testing.T) {
 		IsAdjustmentBlock: true,
 	}
 
-	if stats.CurrentDifficulty != 5 {
-		t.Error("CurrentDifficulty not set")
-	}
-
-	if stats.MinDifficulty != 1 {
-		t.Error("MinDifficulty not set")
-	}
-
-	if stats.MaxDifficulty != 100 {
-		t.Error("MaxDifficulty not set")
-	}
-
-	if stats.NextDifficulty != 10 {
-		t.Error("NextDifficulty not set")
-	}
-
-	if stats.ChangeRatio != 2.0 {
-		t.Error("ChangeRatio not set")
-	}
-
-	if !stats.IsAdjustmentBlock {
-		t.Error("IsAdjustmentBlock not set")
-	}
+	assert.Equal(t, uint64(5), stats.CurrentDifficulty, "CurrentDifficulty not set")
+	assert.Equal(t, uint64(1), stats.MinDifficulty, "MinDifficulty not set")
+	assert.Equal(t, uint64(100), stats.MaxDifficulty, "MaxDifficulty not set")
+	assert.Equal(t, uint64(10), stats.NextDifficulty, "NextDifficulty not set")
+	assert.Equal(t, 2.0, stats.ChangeRatio, "ChangeRatio not set")
+	assert.True(t, stats.IsAdjustmentBlock, "IsAdjustmentBlock not set")
 }
 
 func TestValidatorIntegration(t *testing.T) {
@@ -558,32 +451,19 @@ func TestValidatorIntegration(t *testing.T) {
 
 	// Validate genesis block
 	err := validator.ValidateBlockDifficulty(genesisBlock, nil)
-	if err != nil {
-		t.Errorf("Genesis block validation failed: %v", err)
-	}
+	assert.NoError(t, err, "Genesis block validation failed")
 
 	// Validate difficulty range
 	err = validator.ValidateDifficultyRange(1)
-	if err != nil {
-		t.Errorf("Difficulty range validation failed: %v", err)
-	}
+	assert.NoError(t, err, "Difficulty range validation failed")
 
 	err = validator.ValidateDifficultyRange(1001)
-	if err == nil {
-		t.Error("Expected error for difficulty above max")
-	}
+	assert.Error(t, err, "Expected error for difficulty above max")
 
 	// Get stats
 	stats, err := validator.GetDifficultyStats(1, []interfaces.Block{genesisBlock})
-	if err != nil {
-		t.Errorf("GetDifficultyStats failed: %v", err)
-	}
+	require.NoError(t, err, "GetDifficultyStats failed")
 
-	if stats.MinDifficulty != 1 {
-		t.Errorf("Expected min difficulty 1, got %d", stats.MinDifficulty)
-	}
-
-	if stats.MaxDifficulty != 1000 {
-		t.Errorf("Expected max difficulty 1000, got %d", stats.MaxDifficulty)
-	}
+	assert.Equal(t, uint64(1), stats.MinDifficulty, "Expected min difficulty 1")
+	assert.Equal(t, uint64(1000), stats.MaxDifficulty, "Expected max difficulty 1000")
 }

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/interfaces"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
@@ -13,37 +15,22 @@ import (
 func TestNewPipeline(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
-	if pipeline == nil {
-		t.Fatal("NewPipeline returned nil")
-	}
-
-	if pipeline.mode != ModeSequential {
-		t.Errorf("Expected mode %s, got %s", ModeSequential, pipeline.mode)
-	}
-
-	if !pipeline.stopOnFirstError {
-		t.Error("Expected stopOnFirstError to be true by default")
-	}
-
-	if pipeline.metrics == nil {
-		t.Error("Metrics should not be nil")
-	}
+	require.NotNil(t, pipeline, "NewPipeline returned nil")
+	assert.Equalf(t, ModeSequential, pipeline.mode, "Expected mode %s, got %s", ModeSequential, pipeline.mode)
+	assert.True(t, pipeline.stopOnFirstError, "Expected stopOnFirstError to be true by default")
+	assert.NotNil(t, pipeline.metrics, "Metrics should not be nil")
 }
 
 func TestNewSequentialPipeline(t *testing.T) {
 	pipeline := NewSequentialPipeline()
 
-	if pipeline.mode != ModeSequential {
-		t.Errorf("Expected sequential mode, got %s", pipeline.mode)
-	}
+	assert.Equalf(t, ModeSequential, pipeline.mode, "Expected sequential mode, got %s", pipeline.mode)
 }
 
 func TestNewParallelPipeline(t *testing.T) {
 	pipeline := NewParallelPipeline()
 
-	if pipeline.mode != ModeParallel {
-		t.Errorf("Expected parallel mode, got %s", pipeline.mode)
-	}
+	assert.Equalf(t, ModeParallel, pipeline.mode, "Expected parallel mode, got %s", pipeline.mode)
 }
 
 func TestAddValidator(t *testing.T) {
@@ -55,23 +42,17 @@ func TestAddValidator(t *testing.T) {
 	validator.EXPECT().GetName().Return("test-validator").AnyTimes()
 
 	err := pipeline.AddValidator(validator)
-	if err != nil {
-		t.Fatalf("AddValidator failed: %v", err)
-	}
+	require.NoErrorf(t, err, "AddValidator failed: %v", err)
 
 	validators := pipeline.GetValidators()
-	if len(validators) != 1 {
-		t.Errorf("Expected 1 validator, got %d", len(validators))
-	}
+	assert.Equalf(t, 1, len(validators), "Expected 1 validator, got %d", len(validators))
 }
 
 func TestAddValidatorNil(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
 	err := pipeline.AddValidator(nil)
-	if err == nil {
-		t.Error("AddValidator should fail with nil validator")
-	}
+	assert.Error(t, err, "AddValidator should fail with nil validator")
 }
 
 func TestAddValidatorDuplicate(t *testing.T) {
@@ -85,12 +66,10 @@ func TestAddValidatorDuplicate(t *testing.T) {
 	validator2 := mocks.NewMockValidator(ctrl)
 	validator2.EXPECT().GetName().Return("test-validator").AnyTimes()
 
-	pipeline.AddValidator(validator1)
+	require.NoError(t, pipeline.AddValidator(validator1))
 	err := pipeline.AddValidator(validator2)
 
-	if err == nil {
-		t.Error("AddValidator should fail with duplicate validator name")
-	}
+	require.Error(t, err, "AddValidator should fail with duplicate validator name")
 }
 
 func TestRemoveValidator(t *testing.T) {
@@ -101,26 +80,20 @@ func TestRemoveValidator(t *testing.T) {
 	validator := mocks.NewMockValidator(ctrl)
 	validator.EXPECT().GetName().Return("test-validator").AnyTimes()
 
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	err := pipeline.RemoveValidator("test-validator")
-	if err != nil {
-		t.Fatalf("RemoveValidator failed: %v", err)
-	}
+	require.NoError(t, err, "RemoveValidator should not fail")
 
 	validators := pipeline.GetValidators()
-	if len(validators) != 0 {
-		t.Errorf("Expected 0 validators after removal, got %d", len(validators))
-	}
+	assert.Equalf(t, 0, len(validators), "Expected 0 validators after removal, got %d", len(validators))
 }
 
 func TestRemoveValidatorNotFound(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
 	err := pipeline.RemoveValidator("non-existent")
-	if err == nil {
-		t.Error("RemoveValidator should fail for non-existent validator")
-	}
+	assert.Error(t, err, "RemoveValidator should fail for non-existent validator")
 }
 
 func TestGetValidators(t *testing.T) {
@@ -134,20 +107,16 @@ func TestGetValidators(t *testing.T) {
 	validator2 := mocks.NewMockValidator(ctrl)
 	validator2.EXPECT().GetName().Return("validator2").AnyTimes()
 
-	pipeline.AddValidator(validator1)
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator1))
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	validators := pipeline.GetValidators()
-	if len(validators) != 2 {
-		t.Errorf("Expected 2 validators, got %d", len(validators))
-	}
+	assert.Equalf(t, 2, len(validators), "Expected 2 validators, got %d", len(validators))
 
 	// Ensure it returns a copy
 	validators[0] = nil
 	actualValidators := pipeline.GetValidators()
-	if actualValidators[0] == nil {
-		t.Error("GetValidators should return a copy, not the original slice")
-	}
+	assert.NotNil(t, actualValidators[0], "GetValidators should return a copy, not the original slice")
 }
 
 func TestExecuteSequentialSuccess(t *testing.T) {
@@ -166,17 +135,12 @@ func TestExecuteSequentialSuccess(t *testing.T) {
 	})
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	result := pipeline.Execute(ctx, block)
 
-	if !result.Valid {
-		t.Error("Expected validation to pass")
-	}
-
-	if result.Score != 100.0 {
-		t.Errorf("Expected score 100.0, got %f", result.Score)
-	}
+	assert.True(t, result.Valid, "Expected validation to pass")
+	assert.Equalf(t, 100.0, result.Score, "Expected score 100.0, got %f", result.Score)
 }
 
 func TestExecuteSequentialFailure(t *testing.T) {
@@ -198,17 +162,12 @@ func TestExecuteSequentialFailure(t *testing.T) {
 	})
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	result := pipeline.Execute(ctx, block)
 
-	if result.Valid {
-		t.Error("Expected validation to fail")
-	}
-
-	if len(result.Errors) == 0 {
-		t.Error("Expected validation errors")
-	}
+	assert.False(t, result.Valid, "Expected validation to fail")
+	assert.NotEmpty(t, result.Errors, "Expected validation errors")
 }
 
 func TestExecuteSequentialStopOnFirstError(t *testing.T) {
@@ -233,19 +192,15 @@ func TestExecuteSequentialStopOnFirstError(t *testing.T) {
 
 	pipeline := NewSequentialPipeline()
 	pipeline.SetStopOnFirstError(true)
-	pipeline.AddValidator(validator1)
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator1))
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	result := pipeline.Execute(ctx, block)
 
-	if result.Valid {
-		t.Error("Expected validation to fail")
-	}
+	assert.False(t, result.Valid, "Expected validation to fail")
 
 	// Only validator1 should have executed
-	if len(result.Details) > 1 {
-		t.Error("Should have stopped after first error")
-	}
+	assert.LessOrEqual(t, len(result.Details), 1, "Should have stopped after first error")
 }
 
 func TestExecuteSequentialContinueOnError(t *testing.T) {
@@ -273,15 +228,13 @@ func TestExecuteSequentialContinueOnError(t *testing.T) {
 
 	pipeline := NewSequentialPipeline()
 	pipeline.SetStopOnFirstError(false)
-	pipeline.AddValidator(validator1)
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator1))
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	result := pipeline.Execute(ctx, block)
 
 	// Both validators should have executed
-	if len(result.Details) != 2 {
-		t.Errorf("Expected 2 validator results, got %d", len(result.Details))
-	}
+	assert.Equalf(t, 2, len(result.Details), "Expected 2 validator results, got %d", len(result.Details))
 }
 
 func TestExecuteParallelSuccess(t *testing.T) {
@@ -308,18 +261,13 @@ func TestExecuteParallelSuccess(t *testing.T) {
 	})
 
 	pipeline := NewParallelPipeline()
-	pipeline.AddValidator(validator1)
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator1))
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	result := pipeline.ExecuteParallel(ctx, block)
 
-	if !result.Valid {
-		t.Error("Expected validation to pass")
-	}
-
-	if len(result.Details) != 2 {
-		t.Errorf("Expected 2 validator results, got %d", len(result.Details))
-	}
+	assert.True(t, result.Valid, "Expected validation to pass")
+	assert.Equalf(t, 2, len(result.Details), "Expected 2 validator results, got %d", len(result.Details))
 }
 
 func TestExecuteParallelFailure(t *testing.T) {
@@ -346,14 +294,12 @@ func TestExecuteParallelFailure(t *testing.T) {
 	})
 
 	pipeline := NewParallelPipeline()
-	pipeline.AddValidator(validator1)
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator1))
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	result := pipeline.ExecuteParallel(ctx, block)
 
-	if result.Valid {
-		t.Error("Expected validation to fail")
-	}
+	assert.False(t, result.Valid, "Expected validation to fail")
 }
 
 func TestExecuteSkipsDisabledValidators(t *testing.T) {
@@ -369,17 +315,12 @@ func TestExecuteSkipsDisabledValidators(t *testing.T) {
 	// Validate should NOT be called
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	result := pipeline.Execute(ctx, block)
 
-	if !result.Valid {
-		t.Error("Expected validation to pass (no validators executed)")
-	}
-
-	if len(result.Details) != 0 {
-		t.Error("Disabled validator should not have been executed")
-	}
+	assert.True(t, result.Valid, "Expected validation to pass (no validators executed)")
+	assert.Empty(t, result.Details, "Disabled validator should not have been executed")
 }
 
 func TestExecuteContextCancellation(t *testing.T) {
@@ -402,7 +343,7 @@ func TestExecuteContextCancellation(t *testing.T) {
 	)
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	// Add another validator that should not be called
 	validator2 := mocks.NewMockValidator(ctrl)
@@ -410,41 +351,31 @@ func TestExecuteContextCancellation(t *testing.T) {
 	validator2.EXPECT().IsEnabled().Return(true).AnyTimes()
 	// Validate should NOT be called due to context cancellation
 
-	pipeline.AddValidator(validator2)
+	require.NoError(t, pipeline.AddValidator(validator2))
 
 	result := pipeline.Execute(ctx, block)
 
-	if result.Valid {
-		t.Error("Expected validation to fail due to context cancellation")
-	}
+	assert.False(t, result.Valid, "Expected validation to fail due to context cancellation")
 }
 
 func TestSetStopOnFirstError(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
 	pipeline.SetStopOnFirstError(false)
-	if pipeline.stopOnFirstError {
-		t.Error("SetStopOnFirstError(false) failed")
-	}
+	assert.False(t, pipeline.stopOnFirstError, "SetStopOnFirstError(false) failed")
 
 	pipeline.SetStopOnFirstError(true)
-	if !pipeline.stopOnFirstError {
-		t.Error("SetStopOnFirstError(true) failed")
-	}
+	assert.True(t, pipeline.stopOnFirstError, "SetStopOnFirstError(true) failed")
 }
 
 func TestSetMode(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
 	pipeline.SetMode(ModeParallel)
-	if pipeline.mode != ModeParallel {
-		t.Error("SetMode(ModeParallel) failed")
-	}
+	assert.Equal(t, ModeParallel, pipeline.mode, "SetMode(ModeParallel) failed")
 
 	pipeline.SetMode(ModeSequential)
-	if pipeline.mode != ModeSequential {
-		t.Error("SetMode(ModeSequential) failed")
-	}
+	assert.Equal(t, ModeSequential, pipeline.mode, "SetMode(ModeSequential) failed")
 }
 
 func TestGetMetrics(t *testing.T) {
@@ -463,7 +394,7 @@ func TestGetMetrics(t *testing.T) {
 	}).Times(2)
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	// Execute twice
 	pipeline.Execute(ctx, block)
@@ -471,17 +402,9 @@ func TestGetMetrics(t *testing.T) {
 
 	metrics := pipeline.GetMetrics()
 
-	if metrics.TotalValidations != 2 {
-		t.Errorf("Expected 2 total validations, got %d", metrics.TotalValidations)
-	}
-
-	if metrics.PassedValidations != 2 {
-		t.Errorf("Expected 2 passed validations, got %d", metrics.PassedValidations)
-	}
-
-	if metrics.FailedValidations != 0 {
-		t.Errorf("Expected 0 failed validations, got %d", metrics.FailedValidations)
-	}
+	assert.Equalf(t, uint64(2), metrics.TotalValidations, "Expected 2 total validations, got %d", metrics.TotalValidations)
+	assert.Equalf(t, uint64(2), metrics.PassedValidations, "Expected 2 passed validations, got %d", metrics.PassedValidations)
+	assert.Equalf(t, uint64(0), metrics.FailedValidations, "Expected 0 failed validations, got %d", metrics.FailedValidations)
 }
 
 func TestGetValidatorStats(t *testing.T) {
@@ -500,7 +423,7 @@ func TestGetValidatorStats(t *testing.T) {
 	}).Times(3)
 
 	pipeline := NewSequentialPipeline()
-	pipeline.AddValidator(validator)
+	require.NoError(t, pipeline.AddValidator(validator))
 
 	// Execute three times
 	for i := 0; i < 3; i++ {
@@ -508,39 +431,25 @@ func TestGetValidatorStats(t *testing.T) {
 	}
 
 	stats, err := pipeline.GetValidatorStats("test-validator")
-	if err != nil {
-		t.Fatalf("GetValidatorStats failed: %v", err)
-	}
+	require.NoErrorf(t, err, "GetValidatorStats failed: %v", err)
 
-	if stats.Executions != 3 {
-		t.Errorf("Expected 3 executions, got %d", stats.Executions)
-	}
-
-	if stats.Successes != 3 {
-		t.Errorf("Expected 3 successes, got %d", stats.Successes)
-	}
-
-	if stats.Failures != 0 {
-		t.Errorf("Expected 0 failures, got %d", stats.Failures)
-	}
+	assert.Equalf(t, uint64(3), stats.Executions, "Expected 3 executions, got %d", stats.Executions)
+	assert.Equalf(t, uint64(3), stats.Successes, "Expected 3 successes, got %d", stats.Successes)
+	assert.Equalf(t, uint64(0), stats.Failures, "Expected 0 failures, got %d", stats.Failures)
 }
 
 func TestGetValidatorStatsNotFound(t *testing.T) {
 	pipeline := NewPipeline(ModeSequential)
 
 	_, err := pipeline.GetValidatorStats("non-existent")
-	if err == nil {
-		t.Error("GetValidatorStats should fail for non-existent validator")
-	}
+	assert.Error(t, err, "GetValidatorStats should fail for non-existent validator")
 }
 
 func TestExecutionModes(t *testing.T) {
 	modes := []ExecutionMode{ModeSequential, ModeParallel}
 
 	for _, mode := range modes {
-		if mode == "" {
-			t.Error("Execution mode should not be empty")
-		}
+		assert.NotEmpty(t, mode, "Execution mode should not be empty")
 	}
 }
 
@@ -555,20 +464,13 @@ func TestMinFunction(t *testing.T) {
 
 	for _, tt := range tests {
 		result := min(tt.a, tt.b)
-		if result != tt.expected {
-			t.Errorf("min(%f, %f) = %f, expected %f", tt.a, tt.b, result, tt.expected)
-		}
+		assert.Equalf(t, tt.expected, result, "min(%f, %f) = %f, expected %f", tt.a, tt.b, result, tt.expected)
 	}
 }
 
 func TestNewPipelineMetrics(t *testing.T) {
 	metrics := NewPipelineMetrics()
 
-	if metrics == nil {
-		t.Fatal("NewPipelineMetrics returned nil")
-	}
-
-	if metrics.validatorMetrics == nil {
-		t.Error("Validator metrics map should not be nil")
-	}
+	require.NotNil(t, metrics, "NewPipelineMetrics returned nil")
+	assert.NotNil(t, metrics.validatorMetrics, "Validator metrics map should not be nil")
 }

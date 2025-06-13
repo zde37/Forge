@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/interfaces"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
@@ -20,26 +22,12 @@ func TestNewAdaptiveDifficultyCalculator(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
+	require.NotNil(t, calculator, "NewAdaptiveDifficultyCalculator returned nil")
 
-	if calculator == nil {
-		t.Fatal("NewAdaptiveDifficultyCalculator returned nil")
-	}
-
-	if calculator.config != config {
-		t.Error("Config not set correctly")
-	}
-
-	if calculator.algorithmName != AlgorithmAdaptive {
-		t.Errorf("Expected algorithm name '%s', got '%s'", AlgorithmAdaptive, calculator.algorithmName)
-	}
-
-	if !calculator.emergencyAdjustment {
-		t.Error("Emergency adjustment should be enabled by default")
-	}
-
-	if calculator.emergencyThreshold != 10.0 {
-		t.Errorf("Expected emergency threshold 10.0, got %f", calculator.emergencyThreshold)
-	}
+	assert.Equal(t, config, calculator.config, "Config not set correctly")
+	assert.Equal(t, AlgorithmAdaptive, calculator.algorithmName, "Algorithm name mismatch")
+	assert.True(t, calculator.emergencyAdjustment, "Emergency adjustment should be enabled by default")
+	assert.Equal(t, 10.0, calculator.emergencyThreshold, "Emergency threshold mismatch")
 }
 
 func TestAdaptiveCalculateNextDifficultyNoBlocks(t *testing.T) {
@@ -55,14 +43,8 @@ func TestAdaptiveCalculateNextDifficultyNoBlocks(t *testing.T) {
 	calculator := NewAdaptiveDifficultyCalculator(config)
 
 	difficulty, err := calculator.CalculateNextDifficulty(5, nil)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
-
-	if difficulty != 5 {
-		t.Errorf("Expected difficulty 5 with no blocks, got %d", difficulty)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
+	assert.Equal(t, uint64(5), difficulty, "Expected difficulty 5 with no blocks")
 }
 
 func TestAdaptiveCalculateNextDifficultyNormalAdjustment(t *testing.T) {
@@ -93,15 +75,10 @@ func TestAdaptiveCalculateNextDifficultyNormalAdjustment(t *testing.T) {
 	blocks := []interfaces.Block{block1, block2}
 
 	difficulty, err := calculator.CalculateNextDifficulty(10, blocks)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
 
 	// Blocks are coming faster, difficulty should increase
-	if difficulty <= 10 {
-		t.Errorf("Expected difficulty to increase from 10, got %d", difficulty)
-	}
+	assert.Greater(t, difficulty, uint64(10), "Expected difficulty to increase from 10")
 }
 
 func TestAdaptiveCalculateNextDifficultyNotAtInterval(t *testing.T) {
@@ -123,14 +100,8 @@ func TestAdaptiveCalculateNextDifficultyNotAtInterval(t *testing.T) {
 	blocks := []interfaces.Block{block, block, block} // 3 blocks, not at interval
 
 	difficulty, err := calculator.CalculateNextDifficulty(10, blocks)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
-
-	if difficulty != 10 {
-		t.Errorf("Expected difficulty unchanged at 10, got %d", difficulty)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
+	assert.Equal(t, uint64(10), difficulty, "Expected difficulty unchanged at 10")
 }
 
 func TestAdaptiveEmergencyAdjustment(t *testing.T) {
@@ -160,15 +131,10 @@ func TestAdaptiveEmergencyAdjustment(t *testing.T) {
 	}
 
 	difficulty, err := calculator.CalculateNextDifficulty(10, blocks)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
 
 	// Emergency adjustment should trigger and increase difficulty significantly
-	if difficulty <= 10 {
-		t.Errorf("Expected emergency adjustment to increase difficulty from 10, got %d", difficulty)
-	}
+	assert.Greater(t, difficulty, uint64(10), "Expected emergency adjustment to increase difficulty from 10")
 }
 
 func TestAdaptiveSetEmergencyAdjustment(t *testing.T) {
@@ -182,22 +148,13 @@ func TestAdaptiveSetEmergencyAdjustment(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if !calculator.emergencyAdjustment {
-		t.Error("Emergency adjustment should be enabled by default")
-	}
+	assert.True(t, calculator.emergencyAdjustment, "Emergency adjustment should be enabled by default")
 
 	calculator.SetEmergencyAdjustment(false)
-
-	if calculator.emergencyAdjustment {
-		t.Error("Emergency adjustment should be disabled")
-	}
+	assert.False(t, calculator.emergencyAdjustment, "Emergency adjustment should be disabled")
 
 	calculator.SetEmergencyAdjustment(true)
-
-	if !calculator.emergencyAdjustment {
-		t.Error("Emergency adjustment should be enabled")
-	}
+	assert.True(t, calculator.emergencyAdjustment, "Emergency adjustment should be enabled")
 }
 
 func TestAdaptiveSetEmergencyThreshold(t *testing.T) {
@@ -211,16 +168,10 @@ func TestAdaptiveSetEmergencyThreshold(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if calculator.emergencyThreshold != 10.0 {
-		t.Errorf("Expected default threshold 10.0, got %f", calculator.emergencyThreshold)
-	}
+	assert.Equal(t, 10.0, calculator.emergencyThreshold, "Expected default threshold 10.0")
 
 	calculator.SetEmergencyThreshold(20.0)
-
-	if calculator.emergencyThreshold != 20.0 {
-		t.Errorf("Expected threshold 20.0, got %f", calculator.emergencyThreshold)
-	}
+	assert.Equal(t, 20.0, calculator.emergencyThreshold, "Expected threshold 20.0")
 }
 
 func TestAdaptiveGetMinDifficulty(t *testing.T) {
@@ -234,10 +185,7 @@ func TestAdaptiveGetMinDifficulty(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if calculator.GetMinDifficulty() != 5 {
-		t.Errorf("Expected min difficulty 5, got %d", calculator.GetMinDifficulty())
-	}
+	assert.Equal(t, uint64(5), calculator.GetMinDifficulty(), "Expected min difficulty 5")
 }
 
 func TestAdaptiveGetMaxDifficulty(t *testing.T) {
@@ -251,10 +199,7 @@ func TestAdaptiveGetMaxDifficulty(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if calculator.GetMaxDifficulty() != 9999 {
-		t.Errorf("Expected max difficulty 9999, got %d", calculator.GetMaxDifficulty())
-	}
+	assert.Equal(t, uint64(9999), calculator.GetMaxDifficulty(), "Expected max difficulty 9999")
 }
 
 func TestAdaptiveValidateDifficulty(t *testing.T) {
@@ -270,10 +215,7 @@ func TestAdaptiveValidateDifficulty(t *testing.T) {
 	calculator := NewAdaptiveDifficultyCalculator(config)
 
 	err := calculator.ValidateDifficulty(500)
-
-	if err != nil {
-		t.Errorf("ValidateDifficulty failed for valid difficulty: %v", err)
-	}
+	assert.NoError(t, err, "ValidateDifficulty failed for valid difficulty")
 }
 
 func TestAdaptiveValidateDifficultyBelowMin(t *testing.T) {
@@ -289,10 +231,7 @@ func TestAdaptiveValidateDifficultyBelowMin(t *testing.T) {
 	calculator := NewAdaptiveDifficultyCalculator(config)
 
 	err := calculator.ValidateDifficulty(5)
-
-	if err == nil {
-		t.Error("Expected error for difficulty below minimum")
-	}
+	assert.Error(t, err, "Expected error for difficulty below minimum")
 }
 
 func TestAdaptiveValidateDifficultyAboveMax(t *testing.T) {
@@ -308,10 +247,7 @@ func TestAdaptiveValidateDifficultyAboveMax(t *testing.T) {
 	calculator := NewAdaptiveDifficultyCalculator(config)
 
 	err := calculator.ValidateDifficulty(1500)
-
-	if err == nil {
-		t.Error("Expected error for difficulty above maximum")
-	}
+	assert.Error(t, err, "Expected error for difficulty above maximum")
 }
 
 func TestAdaptiveGetAlgorithmName(t *testing.T) {
@@ -325,10 +261,7 @@ func TestAdaptiveGetAlgorithmName(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if calculator.GetAlgorithmName() != AlgorithmAdaptive {
-		t.Errorf("Expected algorithm name '%s', got '%s'", AlgorithmAdaptive, calculator.GetAlgorithmName())
-	}
+	assert.Equal(t, AlgorithmAdaptive, calculator.GetAlgorithmName(), "Algorithm name mismatch")
 }
 
 func TestAdaptiveGetTargetBlockTime(t *testing.T) {
@@ -344,10 +277,7 @@ func TestAdaptiveGetTargetBlockTime(t *testing.T) {
 	}
 
 	calculator := NewAdaptiveDifficultyCalculator(config)
-
-	if calculator.GetTargetBlockTime() != targetTime {
-		t.Errorf("Expected target block time %v, got %v", targetTime, calculator.GetTargetBlockTime())
-	}
+	assert.Equal(t, targetTime, calculator.GetTargetBlockTime(), "Target block time mismatch")
 }
 
 func TestAdaptiveEstimateNextDifficulty(t *testing.T) {
@@ -378,10 +308,8 @@ func TestAdaptiveEstimateNextDifficulty(t *testing.T) {
 	estimate := calculator.EstimateNextDifficulty(10, blocks)
 
 	// Estimate should return a valid difficulty
-	if estimate < calculator.GetMinDifficulty() || estimate > calculator.GetMaxDifficulty() {
-		t.Errorf("Estimate %d out of valid range [%d, %d]",
-			estimate, calculator.GetMinDifficulty(), calculator.GetMaxDifficulty())
-	}
+	assert.GreaterOrEqual(t, estimate, calculator.GetMinDifficulty(), "Estimate below minimum difficulty")
+	assert.LessOrEqual(t, estimate, calculator.GetMaxDifficulty(), "Estimate above maximum difficulty")
 }
 
 func TestAdaptiveEmergencyAdjustmentBoundsCheck(t *testing.T) {
@@ -410,20 +338,13 @@ func TestAdaptiveEmergencyAdjustmentBoundsCheck(t *testing.T) {
 	}
 
 	difficulty, err := calculator.CalculateNextDifficulty(10, blocks)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
 
 	// Even with emergency adjustment, should not exceed max
-	if difficulty > calculator.GetMaxDifficulty() {
-		t.Errorf("Difficulty %d exceeds maximum %d", difficulty, calculator.GetMaxDifficulty())
-	}
+	assert.LessOrEqual(t, difficulty, calculator.GetMaxDifficulty(), "Difficulty exceeds maximum")
 
 	// Should not go below min
-	if difficulty < calculator.GetMinDifficulty() {
-		t.Errorf("Difficulty %d below minimum %d", difficulty, calculator.GetMinDifficulty())
-	}
+	assert.GreaterOrEqual(t, difficulty, calculator.GetMinDifficulty(), "Difficulty below minimum")
 }
 
 func TestAdaptiveShouldTriggerEmergencyAdjustment(t *testing.T) {
@@ -452,10 +373,7 @@ func TestAdaptiveShouldTriggerEmergencyAdjustment(t *testing.T) {
 	}
 
 	shouldTrigger := calculator.shouldTriggerEmergencyAdjustment(blocks)
-
-	if !shouldTrigger {
-		t.Error("Should trigger emergency adjustment for very fast blocks")
-	}
+	assert.True(t, shouldTrigger, "Should trigger emergency adjustment for very fast blocks")
 }
 
 func TestAdaptiveShouldNotTriggerEmergencyWithFewBlocks(t *testing.T) {
@@ -484,10 +402,7 @@ func TestAdaptiveShouldNotTriggerEmergencyWithFewBlocks(t *testing.T) {
 	}
 
 	shouldTrigger := calculator.shouldTriggerEmergencyAdjustment(blocks)
-
-	if shouldTrigger {
-		t.Error("Should not trigger emergency adjustment with too few blocks")
-	}
+	assert.False(t, shouldTrigger, "Should not trigger emergency adjustment with too few blocks")
 }
 
 func TestAdaptiveCalculateAverageBlockTime(t *testing.T) {
@@ -518,9 +433,7 @@ func TestAdaptiveCalculateAverageBlockTime(t *testing.T) {
 	avgTime := calculator.calculateAverageBlockTime(blocks)
 
 	expectedAvg := 10 * time.Second
-	if avgTime != expectedAvg {
-		t.Errorf("Expected average block time %v, got %v", expectedAvg, avgTime)
-	}
+	assert.Equal(t, expectedAvg, avgTime, "Average block time mismatch")
 }
 
 func TestAdaptiveCalculateAverageBlockTimeWithOneBlock(t *testing.T) {
@@ -541,10 +454,7 @@ func TestAdaptiveCalculateAverageBlockTimeWithOneBlock(t *testing.T) {
 	block := mocks.NewMockBlock(ctrl)
 
 	avgTime := calculator.calculateAverageBlockTime([]interfaces.Block{block})
-
-	if avgTime != 0 {
-		t.Errorf("Expected 0 average time with one block, got %v", avgTime)
-	}
+	assert.Equal(t, time.Duration(0), avgTime, "Expected 0 average time with one block")
 }
 
 func TestAdaptiveGetLookbackBlocks(t *testing.T) {
@@ -568,15 +478,10 @@ func TestAdaptiveGetLookbackBlocks(t *testing.T) {
 	}
 
 	lookback := calculator.getLookbackBlocks(blocks)
-
-	if len(lookback) != 3 {
-		t.Errorf("Expected 3 lookback blocks, got %d", len(lookback))
-	}
+	assert.Len(t, lookback, 3, "Expected 3 lookback blocks")
 
 	// Should return last 3 blocks
-	if lookback[0] != blocks[7] {
-		t.Error("Lookback should start from correct position")
-	}
+	assert.Equal(t, blocks[7], lookback[0], "Lookback should start from correct position")
 }
 
 func TestAdaptiveGetLookbackBlocksAllBlocks(t *testing.T) {
@@ -600,10 +505,7 @@ func TestAdaptiveGetLookbackBlocksAllBlocks(t *testing.T) {
 	}
 
 	lookback := calculator.getLookbackBlocks(blocks)
-
-	if len(lookback) != 10 {
-		t.Errorf("Expected all 10 blocks, got %d", len(lookback))
-	}
+	assert.Len(t, lookback, 10, "Expected all 10 blocks")
 }
 
 func TestAdaptiveNormalAdjustmentMinMaxBounds(t *testing.T) {
@@ -633,17 +535,9 @@ func TestAdaptiveNormalAdjustmentMinMaxBounds(t *testing.T) {
 	blocks := []interfaces.Block{block1, block2}
 
 	difficulty, err := calculator.CalculateNextDifficulty(10, blocks)
-
-	if err != nil {
-		t.Errorf("CalculateNextDifficulty failed: %v", err)
-	}
+	require.NoError(t, err, "CalculateNextDifficulty failed")
 
 	// Should be capped at max difficulty
-	if difficulty > config.MaxDifficulty {
-		t.Errorf("Difficulty %d exceeds max %d", difficulty, config.MaxDifficulty)
-	}
-
-	if difficulty < config.MinDifficulty {
-		t.Errorf("Difficulty %d below min %d", difficulty, config.MinDifficulty)
-	}
+	assert.LessOrEqual(t, difficulty, config.MaxDifficulty, "Difficulty exceeds max")
+	assert.GreaterOrEqual(t, difficulty, config.MinDifficulty, "Difficulty below min")
 }

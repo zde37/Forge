@@ -1,4 +1,4 @@
-package plugin_test
+package plugin
 
 import (
 	"context"
@@ -8,176 +8,132 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zde37/forge/plugin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/zde37/forge/interfaces"
+	"github.com/zde37/forge/mocks"
+	"go.uber.org/mock/gomock"
 )
-
-// Mock plugin implementation for testing
-type mockPlugin struct {
-	name         string
-	version      string
-	initialized  bool
-	started      bool
-	dependencies []string
-	capabilities []plugin.Capability
-	status       plugin.PluginStatus
-	mu           sync.Mutex
-}
-
-func newMockPlugin(name, version string) *mockPlugin {
-	return &mockPlugin{
-		name:    name,
-		version: version,
-		status: plugin.PluginStatus{
-			State: plugin.PluginStateUninitialized,
-		},
-		capabilities: []plugin.Capability{plugin.CapabilityValidator},
-	}
-}
-
-func (p *mockPlugin) GetName() string                      { return p.name }
-func (p *mockPlugin) GetVersion() string                   { return p.version }
-func (p *mockPlugin) GetDependencies() []string            { return p.dependencies }
-func (p *mockPlugin) GetCapabilities() []plugin.Capability { return p.capabilities }
-func (p *mockPlugin) GetStatus() plugin.PluginStatus {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.status
-}
-
-func (p *mockPlugin) Initialize(ctx context.Context, config map[string]any) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.initialized {
-		return errors.New("already initialized")
-	}
-	p.initialized = true
-	p.status.State = plugin.PluginStateInitialized
-	return nil
-}
-
-func (p *mockPlugin) Start(ctx context.Context) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if !p.initialized {
-		return errors.New("not initialized")
-	}
-	if p.started {
-		return errors.New("already started")
-	}
-	p.started = true
-	p.status.State = plugin.PluginStateRunning
-	return nil
-}
-
-func (p *mockPlugin) Stop() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if !p.started {
-		return nil
-	}
-	p.started = false
-	p.status.State = plugin.PluginStateStopped
-	return nil
-}
 
 // TestPluginRegistry tests the plugin registry functionality
 func TestPluginRegistry(t *testing.T) {
-	registry := plugin.NewRegistry()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	registry := NewRegistry()
 
 	// Test registering a plugin
-	plugin1 := newMockPlugin("plugin1", "1.0.0")
+	plugin1 := mocks.NewMockPlugin(ctrl)
+	plugin1.EXPECT().GetName().Return("plugin1").AnyTimes()
+	plugin1.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	plugin1.EXPECT().GetCapabilities().Return([]interfaces.Capability{interfaces.CapabilityValidator}).AnyTimes()
+	plugin1.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+	plugin1.EXPECT().GetDependencies().Return([]string{}).AnyTimes()
+
 	err := registry.Register(plugin1)
-	if err != nil {
-		t.Fatalf("Failed to register plugin: %v", err)
-	}
+	require.NoError(t, err, "Failed to register plugin")
 
 	// Test getting a plugin
 	retrieved, err := registry.Get("plugin1")
-	if err != nil {
-		t.Fatalf("Failed to get plugin: %v", err)
-	}
-	if retrieved.GetName() != "plugin1" {
-		t.Errorf("Expected plugin name 'plugin1', got '%s'", retrieved.GetName())
-	}
+	require.NoError(t, err, "Failed to get plugin")
+	assert.Equal(t, "plugin1", retrieved.GetName(), "Expected plugin name 'plugin1'")
 
 	// Test duplicate registration
 	err = registry.Register(plugin1)
-	if err == nil {
-		t.Error("Expected error for duplicate plugin registration")
-	}
+	assert.Error(t, err, "Expected error for duplicate plugin registration")
 
 	// Test listing plugins
 	plugins := registry.List()
-	if len(plugins) != 1 {
-		t.Errorf("Expected 1 plugin, got %d", len(plugins))
-	}
+	assert.Len(t, plugins, 1, "Expected 1 plugin")
 
 	// Test getting plugin by capability
-	validators := registry.GetByCapability(plugin.CapabilityValidator)
-	if len(validators) != 1 {
-		t.Errorf("Expected 1 validator plugin, got %d", len(validators))
-	}
+	validators := registry.GetByCapability(interfaces.CapabilityValidator)
+	assert.Len(t, validators, 1, "Expected 1 validator plugin")
 
 	// Test unregistering
 	err = registry.Unregister("plugin1")
-	if err != nil {
-		t.Fatalf("Failed to unregister plugin: %v", err)
-	}
+	require.NoError(t, err, "Failed to unregister plugin")
 
 	plugins = registry.List()
-	if len(plugins) != 0 {
-		t.Errorf("Expected 0 plugins after unregister, got %d", len(plugins))
-	}
+	assert.Empty(t, plugins, "Expected 0 plugins after unregister")
 }
 
 // TestPluginDependencies tests plugin dependency management
 func TestPluginDependencies(t *testing.T) {
-	registry := plugin.NewRegistry()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	registry := NewRegistry()
 
 	// Register base plugin
-	base := newMockPlugin("base", "1.0.0")
+	base := mocks.NewMockPlugin(ctrl)
+	base.EXPECT().GetName().Return("base").AnyTimes()
+	base.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	base.EXPECT().GetDependencies().Return([]string{}).AnyTimes()
+	base.EXPECT().GetCapabilities().Return([]interfaces.Capability{}).AnyTimes()
+	base.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+
 	err := registry.Register(base)
-	if err != nil {
-		t.Fatalf("Failed to register base plugin: %v", err)
-	}
+	require.NoError(t, err, "Failed to register base plugin")
 
 	// Register dependent plugin
-	dependent := newMockPlugin("dependent", "1.0.0")
-	dependent.dependencies = []string{"base"}
+	dependent := mocks.NewMockPlugin(ctrl)
+	dependent.EXPECT().GetName().Return("dependent").AnyTimes()
+	dependent.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	dependent.EXPECT().GetDependencies().Return([]string{"base"}).AnyTimes()
+	dependent.EXPECT().GetCapabilities().Return([]interfaces.Capability{}).AnyTimes()
+	dependent.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+
 	err = registry.Register(dependent)
-	if err != nil {
-		t.Fatalf("Failed to register dependent plugin: %v", err)
-	}
+	require.NoError(t, err, "Failed to register dependent plugin")
 
 	// Try to register plugin with missing dependency
-	orphan := newMockPlugin("orphan", "1.0.0")
-	orphan.dependencies = []string{"missing"}
+	orphan := mocks.NewMockPlugin(ctrl)
+	orphan.EXPECT().GetName().Return("orphan").AnyTimes()
+	orphan.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	orphan.EXPECT().GetDependencies().Return([]string{"missing"}).AnyTimes()
+	orphan.EXPECT().GetCapabilities().Return([]interfaces.Capability{}).AnyTimes()
+	orphan.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+
 	err = registry.Register(orphan)
-	if err == nil {
-		t.Error("Expected error for missing dependency")
-	}
+	assert.Error(t, err, "Expected error for missing dependency")
 
 	// Try to unregister plugin that others depend on
 	err = registry.Unregister("base")
-	if err == nil {
-		t.Error("Expected error when unregistering plugin with dependents")
-	}
+	assert.Error(t, err, "Expected error when unregistering plugin with dependents")
 }
 
 // TestPluginLifecycle tests plugin initialization and start/stop
 func TestPluginLifecycle(t *testing.T) {
-	registry := plugin.NewRegistry()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	registry := NewRegistry()
 	ctx := context.Background()
 
 	// Register plugins
-	plugin1 := newMockPlugin("plugin1", "1.0.0")
-	plugin2 := newMockPlugin("plugin2", "1.0.0")
+	plugin1 := mocks.NewMockPlugin(ctrl)
+	plugin1.EXPECT().GetName().Return("plugin1").AnyTimes()
+	plugin1.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	plugin1.EXPECT().GetDependencies().Return([]string{}).AnyTimes()
+	plugin1.EXPECT().GetCapabilities().Return([]interfaces.Capability{}).AnyTimes()
+	plugin1.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+	plugin1.EXPECT().Initialize(ctx, map[string]any{"key": "value1"}).Return(nil)
+	plugin1.EXPECT().Start(ctx).Return(nil)
+	plugin1.EXPECT().Stop().Return(nil)
 
-	registry.Register(plugin1)
-	registry.Register(plugin2)
+	plugin2 := mocks.NewMockPlugin(ctrl)
+	plugin2.EXPECT().GetName().Return("plugin2").AnyTimes()
+	plugin2.EXPECT().GetVersion().Return("1.0.0").AnyTimes()
+	plugin2.EXPECT().GetDependencies().Return([]string{}).AnyTimes()
+	plugin2.EXPECT().GetCapabilities().Return([]interfaces.Capability{}).AnyTimes()
+	plugin2.EXPECT().GetStatus().Return(interfaces.PluginStatus{State: interfaces.PluginStateUninitialized}).AnyTimes()
+	plugin2.EXPECT().Initialize(ctx, map[string]any{"key": "value2"}).Return(nil)
+	plugin2.EXPECT().Start(ctx).Return(nil)
+	plugin2.EXPECT().Stop().Return(nil)
+
+	require.NoError(t, registry.Register(plugin1))
+	require.NoError(t, registry.Register(plugin2))
 
 	// Initialize all plugins
 	configs := map[string]map[string]any{
@@ -186,38 +142,20 @@ func TestPluginLifecycle(t *testing.T) {
 	}
 
 	err := registry.InitializeAll(ctx, configs)
-	if err != nil {
-		t.Fatalf("Failed to initialize plugins: %v", err)
-	}
-
-	if !plugin1.initialized || !plugin2.initialized {
-		t.Error("Plugins not properly initialized")
-	}
+	require.NoError(t, err, "Failed to initialize plugins")
 
 	// Start all plugins
 	err = registry.StartAll(ctx)
-	if err != nil {
-		t.Fatalf("Failed to start plugins: %v", err)
-	}
-
-	if !plugin1.started || !plugin2.started {
-		t.Error("Plugins not properly started")
-	}
+	require.NoError(t, err, "Failed to start plugins")
 
 	// Stop all plugins
 	err = registry.StopAll()
-	if err != nil {
-		t.Fatalf("Failed to stop plugins: %v", err)
-	}
-
-	if plugin1.started || plugin2.started {
-		t.Error("Plugins not properly stopped")
-	}
+	require.NoError(t, err, "Failed to stop plugins")
 }
 
 // TestHookManager tests hook management and execution
 func TestHookManager(t *testing.T) {
-	manager := plugin.NewHookManager()
+	manager := NewHookManager()
 	ctx := context.Background()
 
 	// Track hook executions
@@ -225,21 +163,21 @@ func TestHookManager(t *testing.T) {
 	var mu sync.Mutex
 
 	// Register hooks with different priorities
-	hook1 := plugin.NewHookFunc("hook1", 10, func(ctx context.Context, data any) error {
+	hook1 := NewHookFunc("hook1", 10, func(ctx context.Context, data any) error {
 		mu.Lock()
 		executed = append(executed, "hook1")
 		mu.Unlock()
 		return nil
 	})
 
-	hook2 := plugin.NewHookFunc("hook2", 5, func(ctx context.Context, data any) error {
+	hook2 := NewHookFunc("hook2", 5, func(ctx context.Context, data any) error {
 		mu.Lock()
 		executed = append(executed, "hook2")
 		mu.Unlock()
 		return nil
 	})
 
-	hook3 := plugin.NewHookFunc("hook3", 15, func(ctx context.Context, data any) error {
+	hook3 := NewHookFunc("hook3", 15, func(ctx context.Context, data any) error {
 		mu.Lock()
 		executed = append(executed, "hook3")
 		mu.Unlock()
@@ -247,110 +185,87 @@ func TestHookManager(t *testing.T) {
 	})
 
 	// Register hooks
-	manager.Register(plugin.HookBeforeBlockValidate, hook1)
-	manager.Register(plugin.HookBeforeBlockValidate, hook2)
-	manager.Register(plugin.HookBeforeBlockValidate, hook3)
+	manager.Register(HookBeforeBlockValidate, hook1)
+	manager.Register(HookBeforeBlockValidate, hook2)
+	manager.Register(HookBeforeBlockValidate, hook3)
 
 	// Execute hooks
-	err := manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
-	if err != nil {
-		t.Fatalf("Hook execution failed: %v", err)
-	}
+	err := manager.Execute(ctx, HookBeforeBlockValidate, nil)
+	require.NoError(t, err, "Hook execution failed")
 
 	// Check execution order (should be priority order: hook2, hook1, hook3)
 	mu.Lock()
-	if len(executed) != 3 {
-		mu.Unlock()
-		t.Fatalf("Expected 3 hooks executed, got %d", len(executed))
-	}
-
-	if executed[0] != "hook2" || executed[1] != "hook1" || executed[2] != "hook3" {
-		mu.Unlock()
-		t.Errorf("Hooks executed in wrong order: %v", executed)
-		return
-	}
+	require.Len(t, executed, 3, "Expected 3 hooks executed")
+	assert.Equal(t, []string{"hook2", "hook1", "hook3"}, executed, "Hooks executed in wrong order")
+	mu.Unlock()
 
 	// Test disabling a hook
 	hook2.SetEnabled(false)
 	executed = []string{}
-	mu.Unlock() // Unlock before next Execute
 
-	err = manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
-	if err != nil {
-		t.Fatalf("Hook execution failed: %v", err)
-	}
+	err = manager.Execute(ctx, HookBeforeBlockValidate, nil)
+	require.NoError(t, err, "Hook execution failed")
 
 	mu.Lock()
-	if len(executed) != 2 {
-		mu.Unlock()
-		t.Errorf("Expected 2 hooks executed (hook2 disabled), got %d", len(executed))
-		return
-	}
+	assert.Len(t, executed, 2, "Expected 2 hooks executed (hook2 disabled)")
 	executed = []string{}
 	mu.Unlock()
 
 	// Test unregistering a hook
-	err = manager.Unregister(plugin.HookBeforeBlockValidate, "hook1")
-	if err != nil {
-		t.Fatalf("Failed to unregister hook: %v", err)
-	}
+	err = manager.Unregister(HookBeforeBlockValidate, "hook1")
+	require.NoError(t, err, "Failed to unregister hook")
 
-	err = manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
-	if err != nil {
-		t.Fatalf("Hook execution failed: %v", err)
-	}
+	err = manager.Execute(ctx, HookBeforeBlockValidate, nil)
+	require.NoError(t, err, "Hook execution failed")
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(executed) != 1 || executed[0] != "hook3" {
-		t.Errorf("Expected only hook3 executed, got %v", executed)
+	assert.Len(t, executed, 1, "Expected only hook3 executed")
+	if len(executed) > 0 {
+		assert.Equal(t, "hook3", executed[0], "Expected only hook3 executed")
 	}
 }
 
 // TestHookError tests hook error handling
 func TestHookError(t *testing.T) {
-	manager := plugin.NewHookManager()
+	manager := NewHookManager()
 	ctx := context.Background()
 
 	// Hook that returns error but continues
-	hook1 := plugin.NewHookFunc("hook1", 1, func(ctx context.Context, data any) error {
+	hook1 := NewHookFunc("hook1", 1, func(ctx context.Context, data any) error {
 		return errors.New("hook1 error")
 	})
 
 	// Hook that should execute after error
 	var hook2Executed bool
-	hook2 := plugin.NewHookFunc("hook2", 2, func(ctx context.Context, data any) error {
+	hook2 := NewHookFunc("hook2", 2, func(ctx context.Context, data any) error {
 		hook2Executed = true
 		return nil
 	})
 
-	manager.Register(plugin.HookBeforeBlockValidate, hook1)
-	manager.Register(plugin.HookBeforeBlockValidate, hook2)
+	manager.Register(HookBeforeBlockValidate, hook1)
+	manager.Register(HookBeforeBlockValidate, hook2)
 
 	// Execute should continue despite hook1 error
-	err := manager.Execute(ctx, plugin.HookBeforeBlockValidate, nil)
-	if err != nil {
-		t.Fatalf("Hook execution should continue on error: %v", err)
-	}
+	err := manager.Execute(ctx, HookBeforeBlockValidate, nil)
+	require.NoError(t, err, "Hook execution should continue on error")
 
-	if !hook2Executed {
-		t.Error("Hook2 should have executed despite hook1 error")
-	}
+	assert.True(t, hook2Executed, "Hook2 should have executed despite hook1 error")
 }
 
 // TestEventBus tests event publishing and subscription
 func TestEventBus(t *testing.T) {
-	eventBus := plugin.NewEventBus()
+	eventBus := NewEventBus()
 
 	// Track received events
-	var received []*plugin.Event
+	var received []*Event
 	var mu sync.Mutex
 	eventReceived := make(chan struct{}, 3)
 
 	// Subscribe to block events
 	subID := eventBus.Subscribe(
-		[]plugin.EventType{plugin.EventBlockProposed, plugin.EventBlockAccepted},
-		func(ctx context.Context, event *plugin.Event) error {
+		[]EventType{EventBlockProposed, EventBlockAccepted},
+		func(ctx context.Context, event *Event) error {
 			mu.Lock()
 			received = append(received, event)
 			mu.Unlock()
@@ -360,13 +275,13 @@ func TestEventBus(t *testing.T) {
 	)
 
 	// Publish events
-	event1 := plugin.NewEvent(plugin.EventBlockProposed, "test", map[string]any{"block": 1})
-	event2 := plugin.NewEvent(plugin.EventBlockAccepted, "test", map[string]any{"block": 1})
-	event3 := plugin.NewEvent(plugin.EventBlockRejected, "test", map[string]any{"block": 2})
+	event1 := NewEvent(EventBlockProposed, "test", map[string]any{"block": 1})
+	event2 := NewEvent(EventBlockAccepted, "test", map[string]any{"block": 1})
+	event3 := NewEvent(EventBlockRejected, "test", map[string]any{"block": 2})
 
-	eventBus.Publish(event1)
-	eventBus.Publish(event2)
-	eventBus.Publish(event3) // Should not be received
+	require.NoError(t, eventBus.Publish(event1))
+	require.NoError(t, eventBus.Publish(event2))
+	require.NoError(t, eventBus.Publish(event3)) // Should not be received
 
 	// Wait for async handlers to process (with timeout)
 	timeout := time.After(1 * time.Second)
@@ -375,50 +290,44 @@ func TestEventBus(t *testing.T) {
 		case <-eventReceived:
 			// Event processed
 		case <-timeout:
-			t.Fatal("Timeout waiting for events to be processed")
+			require.Fail(t, "Timeout waiting for events to be processed")
 		}
 	}
 
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(received) != 2 {
-		t.Errorf("Expected 2 events received, got %d", len(received))
-	}
+	assert.Len(t, received, 2, "Expected 2 events received")
 
 	// Test unsubscribe
 	err := eventBus.Unsubscribe(subID)
-	if err != nil {
-		t.Fatalf("Failed to unsubscribe: %v", err)
-	}
+	require.NoError(t, err, "Failed to unsubscribe")
 
-	received = []*plugin.Event{}
-	eventBus.Publish(event1)
+	received = []*Event{}
+	require.NoError(t, eventBus.Publish(event1))
 
 	// Give a brief moment for any potential (erroneous) processing
 	select {
 	case <-eventReceived:
-		t.Error("Should not receive events after unsubscribe")
+		assert.Fail(t, "Should not receive events after unsubscribe")
 	case <-time.After(100 * time.Millisecond):
 		// Expected - no event should be received
 	}
 
-	if len(received) != 0 {
-		t.Error("Should not receive events after unsubscribe")
-	}
+	assert.Empty(t, received, "Should not receive events after unsubscribe")
 }
 
 // TestEventBusAsync tests async event delivery
 func TestEventBusAsync(t *testing.T) {
-	eventBus := plugin.NewEventBus()
+	eventBus := NewEventBus()
 
 	var counter int32
 	wg := &sync.WaitGroup{}
 
 	// Subscribe with async handler
 	eventBus.SubscribeAsync(
-		[]plugin.EventType{plugin.EventBlockProposed},
-		func(ctx context.Context, event *plugin.Event) error {
+		[]EventType{EventBlockProposed},
+		func(ctx context.Context, event *Event) error {
 			defer wg.Done()
 			time.Sleep(10 * time.Millisecond) // Simulate processing
 			atomic.AddInt32(&counter, 1)
@@ -429,35 +338,33 @@ func TestEventBusAsync(t *testing.T) {
 	// Publish multiple events
 	wg.Add(3)
 	for i := 0; i < 3; i++ {
-		event := plugin.NewEvent(plugin.EventBlockProposed, "test", i)
-		eventBus.Publish(event)
+		event := NewEvent(EventBlockProposed, "test", i)
+		require.NoError(t, eventBus.Publish(event))
 	}
 
 	// Wait for async processing
 	wg.Wait()
 
-	if atomic.LoadInt32(&counter) != 3 {
-		t.Errorf("Expected 3 async events processed, got %d", counter)
-	}
+	assert.Equal(t, int32(3), atomic.LoadInt32(&counter), "Expected 3 async events processed")
 }
 
 // TestEventFilter tests event filtering
 func TestEventFilter(t *testing.T) {
-	eventBus := plugin.NewEventBus()
+	eventBus := NewEventBus()
 
-	var received []*plugin.Event
+	var received []*Event
 	var mu sync.Mutex
 	eventReceived := make(chan struct{}, 3)
 
 	// Subscribe with filter
-	filter := func(event *plugin.Event) bool {
+	filter := func(event *Event) bool {
 		// Only accept events from "allowed" source
 		return event.Source == "allowed"
 	}
 
 	eventBus.SubscribeWithFilter(
-		[]plugin.EventType{plugin.EventBlockProposed},
-		func(ctx context.Context, event *plugin.Event) error {
+		[]EventType{EventBlockProposed},
+		func(ctx context.Context, event *Event) error {
 			mu.Lock()
 			received = append(received, event)
 			mu.Unlock()
@@ -469,13 +376,13 @@ func TestEventFilter(t *testing.T) {
 	)
 
 	// Publish events from different sources
-	event1 := plugin.NewEvent(plugin.EventBlockProposed, "allowed", nil)
-	event2 := plugin.NewEvent(plugin.EventBlockProposed, "blocked", nil)
-	event3 := plugin.NewEvent(plugin.EventBlockProposed, "allowed", nil)
+	event1 := NewEvent(EventBlockProposed, "allowed", nil)
+	event2 := NewEvent(EventBlockProposed, "blocked", nil)
+	event3 := NewEvent(EventBlockProposed, "allowed", nil)
 
-	eventBus.Publish(event1)
-	eventBus.Publish(event2)
-	eventBus.Publish(event3)
+	require.NoError(t, eventBus.Publish(event1))
+	require.NoError(t, eventBus.Publish(event2))
+	require.NoError(t, eventBus.Publish(event3))
 
 	// Wait for the 2 allowed events (with timeout)
 	timeout := time.After(1 * time.Second)
@@ -484,37 +391,33 @@ func TestEventFilter(t *testing.T) {
 		case <-eventReceived:
 			// Event processed
 		case <-timeout:
-			t.Fatal("Timeout waiting for filtered events")
+			require.Fail(t, "Timeout waiting for filtered events")
 		}
 	}
 
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(received) != 2 {
-		t.Errorf("Expected 2 filtered events, got %d", len(received))
-	}
+	assert.Len(t, received, 2, "Expected 2 filtered events")
 }
 
 // TestEventHistory tests event history tracking
 func TestEventHistory(t *testing.T) {
-	eventBus := plugin.NewEventBus()
+	eventBus := NewEventBus()
 
 	// Publish some events
 	for i := 0; i < 5; i++ {
-		event := plugin.NewEvent(plugin.EventBlockProposed, "test", i)
-		eventBus.Publish(event)
+		event := NewEvent(EventBlockProposed, "test", i)
+		require.NoError(t, eventBus.Publish(event))
 	}
 
 	// Get history
 	history := eventBus.GetHistory(3)
-	if len(history) != 3 {
-		t.Errorf("Expected 3 events in history, got %d", len(history))
-	}
+	assert.Len(t, history, 3, "Expected 3 events in history")
 
 	// Check that we got the latest events
-	lastEvent := history[len(history)-1]
-	if lastEvent.Data.(int) != 4 {
-		t.Errorf("Expected last event data to be 4, got %v", lastEvent.Data)
+	if len(history) > 0 {
+		lastEvent := history[len(history)-1]
+		assert.Equal(t, 4, lastEvent.Data.(int), "Expected last event data to be 4")
 	}
 }

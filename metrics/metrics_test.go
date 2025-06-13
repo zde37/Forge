@@ -6,30 +6,20 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/zde37/forge/interfaces"
 )
 
 func TestNewBasicCollector(t *testing.T) {
 	collector := NewBasicCollector()
 
-	if collector == nil {
-		t.Fatal("NewBasicCollector returned nil")
-	}
-
-	if collector.counters == nil {
-		t.Error("Counters map should not be nil")
-	}
-
-	if collector.gauges == nil {
-		t.Error("Gauges map should not be nil")
-	}
-
-	if collector.histograms == nil {
-		t.Error("Histograms map should not be nil")
-	}
-
-	if collector.summaries == nil {
-		t.Error("Summaries map should not be nil")
-	}
+	require.NotNil(t, collector, "NewBasicCollector returned nil")
+	assert.NotNil(t, collector.counters, "Counters map should not be nil")
+	assert.NotNil(t, collector.gauges, "Gauges map should not be nil")
+	assert.NotNil(t, collector.histograms, "Histograms map should not be nil")
+	assert.NotNil(t, collector.summaries, "Summaries map should not be nil")
 }
 
 func TestIncrementCounter(t *testing.T) {
@@ -39,15 +29,11 @@ func TestIncrementCounter(t *testing.T) {
 	collector.IncrementCounter("test_counter", labels)
 
 	value := collector.GetCounter("test_counter", labels)
-	if value != 1.0 {
-		t.Errorf("Expected counter value 1.0, got %f", value)
-	}
+	assert.Equal(t, 1.0, value, "Expected counter value 1.0")
 
 	collector.IncrementCounter("test_counter", labels)
 	value = collector.GetCounter("test_counter", labels)
-	if value != 2.0 {
-		t.Errorf("Expected counter value 2.0, got %f", value)
-	}
+	assert.Equal(t, 2.0, value, "Expected counter value 2.0")
 }
 
 func TestAddCounter(t *testing.T) {
@@ -57,15 +43,11 @@ func TestAddCounter(t *testing.T) {
 	collector.AddCounter("requests_total", 5.5, labels)
 
 	value := collector.GetCounter("requests_total", labels)
-	if value != 5.5 {
-		t.Errorf("Expected counter value 5.5, got %f", value)
-	}
+	assert.Equal(t, 5.5, value, "Expected counter value 5.5")
 
 	collector.AddCounter("requests_total", 3.2, labels)
 	value = collector.GetCounter("requests_total", labels)
-	if !almostEqual(value, 8.7) {
-		t.Errorf("Expected counter value 8.7, got %f", value)
-	}
+	assert.True(t, almostEqual(value, 8.7), "Expected counter value 8.7, got %f", value)
 }
 
 func TestGetCounterNonExistent(t *testing.T) {
@@ -73,9 +55,7 @@ func TestGetCounterNonExistent(t *testing.T) {
 	labels := map[string]string{"env": "test"}
 
 	value := collector.GetCounter("non_existent", labels)
-	if value != 0.0 {
-		t.Errorf("Expected non-existent counter to return 0.0, got %f", value)
-	}
+	assert.Equal(t, 0.0, value, "Expected non-existent counter to return 0.0")
 }
 
 func TestSetGauge(t *testing.T) {
@@ -85,15 +65,11 @@ func TestSetGauge(t *testing.T) {
 	collector.SetGauge("memory_usage", 1024.5, labels)
 
 	value := collector.GetGauge("memory_usage", labels)
-	if value != 1024.5 {
-		t.Errorf("Expected gauge value 1024.5, got %f", value)
-	}
+	assert.Equal(t, 1024.5, value, "Expected gauge value 1024.5")
 
 	collector.SetGauge("memory_usage", 2048.0, labels)
 	value = collector.GetGauge("memory_usage", labels)
-	if value != 2048.0 {
-		t.Errorf("Expected gauge value 2048.0, got %f", value)
-	}
+	assert.Equal(t, 2048.0, value, "Expected gauge value 2048.0")
 }
 
 func TestIncrementGauge(t *testing.T) {
@@ -103,9 +79,7 @@ func TestIncrementGauge(t *testing.T) {
 	collector.IncrementGauge("active_connections", labels)
 
 	value := collector.GetGauge("active_connections", labels)
-	if value != 1.0 {
-		t.Errorf("Expected gauge value 1.0, got %f", value)
-	}
+	assert.Equal(t, 1.0, value, "Expected gauge value 1.0")
 }
 
 func TestDecrementGauge(t *testing.T) {
@@ -116,9 +90,7 @@ func TestDecrementGauge(t *testing.T) {
 	collector.DecrementGauge("queue_size", labels)
 
 	value := collector.GetGauge("queue_size", labels)
-	if value != 9.0 {
-		t.Errorf("Expected gauge value 9.0, got %f", value)
-	}
+	assert.Equal(t, 9.0, value, "Expected gauge value 9.0")
 }
 
 func TestAddGauge(t *testing.T) {
@@ -129,9 +101,7 @@ func TestAddGauge(t *testing.T) {
 	collector.AddGauge("temperature", 5.3, labels)
 
 	value := collector.GetGauge("temperature", labels)
-	if !almostEqual(value, 25.8) {
-		t.Errorf("Expected gauge value 25.8, got %f", value)
-	}
+	assert.InDelta(t, 25.8, value, 0.0001, "Expected gauge value 25.8")
 }
 
 func TestObserveHistogram(t *testing.T) {
@@ -144,26 +114,13 @@ func TestObserveHistogram(t *testing.T) {
 
 	data := collector.GetHistogram("request_duration", labels)
 
-	if data.Count != 3 {
-		t.Errorf("Expected histogram count 3, got %d", data.Count)
-	}
-
-	if !almostEqual(data.Sum, 3.5) {
-		t.Errorf("Expected histogram sum 3.5, got %f", data.Sum)
-	}
-
-	if data.Min != 0.5 {
-		t.Errorf("Expected histogram min 0.5, got %f", data.Min)
-	}
-
-	if data.Max != 2.0 {
-		t.Errorf("Expected histogram max 2.0, got %f", data.Max)
-	}
+	assert.Equal(t, uint64(3), data.Count, "Expected histogram count 3")
+	assert.InDelta(t, 3.5, data.Sum, 0.0001, "Expected histogram sum 3.5")
+	assert.Equal(t, 0.5, data.Min, "Expected histogram min 0.5")
+	assert.Equal(t, 2.0, data.Max, "Expected histogram max 2.0")
 
 	expectedMean := 3.5 / 3.0
-	if !almostEqual(data.Mean, expectedMean) {
-		t.Errorf("Expected histogram mean %f, got %f", expectedMean, data.Mean)
-	}
+	assert.InDelta(t, expectedMean, data.Mean, 0.0001, "Expected histogram mean")
 }
 
 func TestGetHistogramNonExistent(t *testing.T) {
@@ -172,9 +129,7 @@ func TestGetHistogramNonExistent(t *testing.T) {
 
 	data := collector.GetHistogram("non_existent", labels)
 
-	if data.Count != 0 {
-		t.Errorf("Expected empty histogram count 0, got %d", data.Count)
-	}
+	assert.Equal(t, uint64(0), data.Count, "Expected empty histogram count 0")
 }
 
 func TestHistogramBuckets(t *testing.T) {
@@ -182,38 +137,22 @@ func TestHistogramBuckets(t *testing.T) {
 	labels := map[string]string{}
 
 	// Observe values that should fall into specific buckets
-	collector.ObserveHistogram("latency", 0.001, labels)  // <= 0.005
-	collector.ObserveHistogram("latency", 0.02, labels)   // <= 0.025
-	collector.ObserveHistogram("latency", 0.08, labels)   // <= 0.1
-	collector.ObserveHistogram("latency", 0.6, labels)    // <= 1
-	collector.ObserveHistogram("latency", 3.0, labels)    // <= 5
+	collector.ObserveHistogram("latency", 0.001, labels) // <= 0.005
+	collector.ObserveHistogram("latency", 0.02, labels)  // <= 0.025
+	collector.ObserveHistogram("latency", 0.08, labels)  // <= 0.1
+	collector.ObserveHistogram("latency", 0.6, labels)   // <= 1
+	collector.ObserveHistogram("latency", 3.0, labels)   // <= 5
 
 	data := collector.GetHistogram("latency", labels)
 
-	if data.Buckets == nil {
-		t.Fatal("Histogram buckets should not be nil")
-	}
+	require.NotNil(t, data.Buckets, "Histogram buckets should not be nil")
 
 	// Check that buckets are cumulative
-	if data.Buckets[0.005] != 1 {
-		t.Errorf("Expected bucket 0.005 to have count 1, got %d", data.Buckets[0.005])
-	}
-
-	if data.Buckets[0.025] != 2 {
-		t.Errorf("Expected bucket 0.025 to have count 2, got %d", data.Buckets[0.025])
-	}
-
-	if data.Buckets[0.1] != 3 {
-		t.Errorf("Expected bucket 0.1 to have count 3, got %d", data.Buckets[0.1])
-	}
-
-	if data.Buckets[1] != 4 {
-		t.Errorf("Expected bucket 1 to have count 4, got %d", data.Buckets[1])
-	}
-
-	if data.Buckets[5] != 5 {
-		t.Errorf("Expected bucket 5 to have count 5, got %d", data.Buckets[5])
-	}
+	assert.Equal(t, uint64(1), data.Buckets[0.005], "Expected bucket 0.005 to have count 1")
+	assert.Equal(t, uint64(2), data.Buckets[0.025], "Expected bucket 0.025 to have count 2")
+	assert.Equal(t, uint64(3), data.Buckets[0.1], "Expected bucket 0.1 to have count 3")
+	assert.Equal(t, uint64(4), data.Buckets[1], "Expected bucket 1 to have count 4")
+	assert.Equal(t, uint64(5), data.Buckets[5], "Expected bucket 5 to have count 5")
 }
 
 func TestHistogramStandardDeviation(t *testing.T) {
@@ -233,13 +172,8 @@ func TestHistogramStandardDeviation(t *testing.T) {
 	// Expected stddev: sqrt(2.5) ≈ 1.5811
 	expectedStddev := math.Sqrt(2.5)
 
-	if !almostEqual(data.Mean, 3.0) {
-		t.Errorf("Expected mean 3.0, got %f", data.Mean)
-	}
-
-	if !almostEqual(data.Stddev, expectedStddev) {
-		t.Errorf("Expected stddev %f, got %f", expectedStddev, data.Stddev)
-	}
+	assert.InDelta(t, 3.0, data.Mean, 0.0001, "Expected mean 3.0")
+	assert.InDelta(t, expectedStddev, data.Stddev, 0.0001, "Expected stddev")
 }
 
 func TestObserveSummary(t *testing.T) {
@@ -253,25 +187,11 @@ func TestObserveSummary(t *testing.T) {
 
 	data := collector.GetSummary("response_time", labels)
 
-	if data.Count != 4 {
-		t.Errorf("Expected summary count 4, got %d", data.Count)
-	}
-
-	if !almostEqual(data.Sum, 5.0) {
-		t.Errorf("Expected summary sum 5.0, got %f", data.Sum)
-	}
-
-	if data.Min != 0.5 {
-		t.Errorf("Expected summary min 0.5, got %f", data.Min)
-	}
-
-	if data.Max != 2.0 {
-		t.Errorf("Expected summary max 2.0, got %f", data.Max)
-	}
-
-	if !almostEqual(data.Mean, 1.25) {
-		t.Errorf("Expected summary mean 1.25, got %f", data.Mean)
-	}
+	assert.Equal(t, uint64(4), data.Count, "Expected summary count 4")
+	assert.InDelta(t, 5.0, data.Sum, 0.0001, "Expected summary sum 5.0")
+	assert.Equal(t, 0.5, data.Min, "Expected summary min 0.5")
+	assert.Equal(t, 2.0, data.Max, "Expected summary max 2.0")
+	assert.InDelta(t, 1.25, data.Mean, 0.0001, "Expected summary mean 1.25")
 }
 
 func TestGetSummaryNonExistent(t *testing.T) {
@@ -280,9 +200,7 @@ func TestGetSummaryNonExistent(t *testing.T) {
 
 	data := collector.GetSummary("non_existent", labels)
 
-	if data.Count != 0 {
-		t.Errorf("Expected empty summary count 0, got %d", data.Count)
-	}
+	assert.Equal(t, uint64(0), data.Count, "Expected empty summary count 0")
 }
 
 func TestSummaryQuantiles(t *testing.T) {
@@ -296,33 +214,26 @@ func TestSummaryQuantiles(t *testing.T) {
 
 	data := collector.GetSummary("test_quantiles", labels)
 
-	if data.Quantiles == nil {
-		t.Fatal("Summary quantiles should not be nil")
-	}
+	require.NotNil(t, data.Quantiles, "Summary quantiles should not be nil")
 
 	// Check median (0.5 quantile)
 	median := data.Quantiles[0.5]
-	if !almostEqual(median, 50.5) { // Median of 1-100 should be around 50.5
-		t.Errorf("Expected median around 50.5, got %f", median)
-	}
+	assert.InDelta(t, 50.5, median, 0.0001, "Expected median around 50.5")
 
 	// Check 90th percentile
 	p90 := data.Quantiles[0.9]
-	if p90 < 85 || p90 > 95 { // Should be around 90
-		t.Errorf("Expected p90 around 90, got %f", p90)
-	}
+	assert.GreaterOrEqual(t, p90, 85.0, "Expected p90 >= 85")
+	assert.LessOrEqual(t, p90, 95.0, "Expected p90 <= 95")
 
 	// Check 95th percentile
 	p95 := data.Quantiles[0.95]
-	if p95 < 90 || p95 > 100 { // Should be around 95
-		t.Errorf("Expected p95 around 95, got %f", p95)
-	}
+	assert.GreaterOrEqual(t, p95, 90.0, "Expected p95 >= 90")
+	assert.LessOrEqual(t, p95, 100.0, "Expected p95 <= 100")
 
 	// Check 99th percentile
 	p99 := data.Quantiles[0.99]
-	if p99 < 95 || p99 > 100 { // Should be around 99
-		t.Errorf("Expected p99 around 99, got %f", p99)
-	}
+	assert.GreaterOrEqual(t, p99, 95.0, "Expected p99 >= 95")
+	assert.LessOrEqual(t, p99, 100.0, "Expected p99 <= 100")
 }
 
 func TestCalculateQuantile(t *testing.T) {
@@ -373,9 +284,7 @@ func TestCalculateQuantile(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := calculateQuantile(tt.values, tt.quantile)
-			if !almostEqual(result, tt.expected) {
-				t.Errorf("Expected quantile %f, got %f", tt.expected, result)
-			}
+			assert.InDelta(t, tt.expected, result, 0.0001, "Expected quantile")
 		})
 	}
 }
@@ -389,14 +298,10 @@ func TestRecordDuration(t *testing.T) {
 
 	data := collector.GetHistogram("operation_duration", labels)
 
-	if data.Count != 1 {
-		t.Errorf("Expected histogram count 1, got %d", data.Count)
-	}
+	assert.Equal(t, uint64(1), data.Count, "Expected histogram count 1")
 
 	expectedSeconds := 0.5
-	if !almostEqual(data.Sum, expectedSeconds) {
-		t.Errorf("Expected histogram sum %f seconds, got %f", expectedSeconds, data.Sum)
-	}
+	assert.InDelta(t, expectedSeconds, data.Sum, 0.0001, "Expected histogram sum")
 }
 
 func TestStartTimer(t *testing.T) {
@@ -412,14 +317,10 @@ func TestStartTimer(t *testing.T) {
 
 	data := collector.GetHistogram("task_duration", labels)
 
-	if data.Count != 1 {
-		t.Errorf("Expected histogram count 1, got %d", data.Count)
-	}
+	assert.Equal(t, uint64(1), data.Count, "Expected histogram count 1")
 
 	// Should be at least 50ms (0.05 seconds)
-	if data.Sum < 0.05 {
-		t.Errorf("Expected duration at least 0.05 seconds, got %f", data.Sum)
-	}
+	assert.GreaterOrEqual(t, data.Sum, 0.05, "Expected duration at least 0.05 seconds")
 }
 
 func TestGetAllMetrics(t *testing.T) {
@@ -432,69 +333,51 @@ func TestGetAllMetrics(t *testing.T) {
 
 	metrics := collector.GetAllMetrics()
 
-	if len(metrics) != 4 {
-		t.Errorf("Expected 4 metrics, got %d", len(metrics))
-	}
+	assert.Equal(t, 4, len(metrics), "Expected 4 metrics")
 
 	// Verify counter
 	counterFound := false
 	for _, metric := range metrics {
 		if strings.Contains(metric.Name, "counter1") {
-			if metric.Type != MetricTypeCounter {
-				t.Errorf("Expected counter type, got %s", metric.Type)
-			}
+			assert.Equal(t, interfaces.MetricTypeCounter, metric.Type, "Expected counter type")
 			counterFound = true
 			break
 		}
 	}
-	if !counterFound {
-		t.Error("Counter metric not found in all metrics")
-	}
+	assert.True(t, counterFound, "Counter metric not found in all metrics")
 
 	// Verify gauge
 	gaugeFound := false
 	for _, metric := range metrics {
 		if strings.Contains(metric.Name, "gauge1") {
-			if metric.Type != MetricTypeGauge {
-				t.Errorf("Expected gauge type, got %s", metric.Type)
-			}
+			assert.Equal(t, interfaces.MetricTypeGauge, metric.Type, "Expected gauge type")
 			gaugeFound = true
 			break
 		}
 	}
-	if !gaugeFound {
-		t.Error("Gauge metric not found in all metrics")
-	}
+	assert.True(t, gaugeFound, "Gauge metric not found in all metrics")
 
 	// Verify histogram
 	histogramFound := false
 	for _, metric := range metrics {
 		if strings.Contains(metric.Name, "histogram1") {
-			if metric.Type != MetricTypeHistogram {
-				t.Errorf("Expected histogram type, got %s", metric.Type)
-			}
+			assert.Equal(t, interfaces.MetricTypeHistogram, metric.Type, "Expected histogram type")
 			histogramFound = true
 			break
 		}
 	}
-	if !histogramFound {
-		t.Error("Histogram metric not found in all metrics")
-	}
+	assert.True(t, histogramFound, "Histogram metric not found in all metrics")
 
 	// Verify summary
 	summaryFound := false
 	for _, metric := range metrics {
 		if strings.Contains(metric.Name, "summary1") {
-			if metric.Type != MetricTypeSummary {
-				t.Errorf("Expected summary type, got %s", metric.Type)
-			}
+			assert.Equal(t, interfaces.MetricTypeSummary, metric.Type, "Expected summary type")
 			summaryFound = true
 			break
 		}
 	}
-	if !summaryFound {
-		t.Error("Summary metric not found in all metrics")
-	}
+	assert.True(t, summaryFound, "Summary metric not found in all metrics")
 }
 
 func TestReset(t *testing.T) {
@@ -506,32 +389,23 @@ func TestReset(t *testing.T) {
 	collector.ObserveSummary("summary1", 2.0, map[string]string{})
 
 	metrics := collector.GetAllMetrics()
-	if len(metrics) != 4 {
-		t.Errorf("Expected 4 metrics before reset, got %d", len(metrics))
-	}
+	assert.Equal(t, 4, len(metrics), "Expected 4 metrics before reset")
 
 	collector.Reset()
 
 	metrics = collector.GetAllMetrics()
-	if len(metrics) != 0 {
-		t.Errorf("Expected 0 metrics after reset, got %d", len(metrics))
-	}
+	assert.Equal(t, 0, len(metrics), "Expected 0 metrics after reset")
 
 	// Verify individual metric types are empty
-	if collector.GetCounter("counter1", map[string]string{}) != 0.0 {
-		t.Error("Counter should be 0 after reset")
-	}
-
-	if collector.GetGauge("gauge1", map[string]string{}) != 0.0 {
-		t.Error("Gauge should be 0 after reset")
-	}
+	assert.Equal(t, 0.0, collector.GetCounter("counter1", map[string]string{}), "Counter should be 0 after reset")
+	assert.Equal(t, 0.0, collector.GetGauge("gauge1", map[string]string{}), "Gauge should be 0 after reset")
 }
 
 func TestMakeKey(t *testing.T) {
 	tests := []struct {
-		name     string
+		name       string
 		metricName string
-		labels   map[string]string
+		labels     map[string]string
 	}{
 		{
 			name:       "no labels",
@@ -554,18 +428,14 @@ func TestMakeKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			key := makeKey(tt.metricName, tt.labels)
 
-			if key == "" {
-				t.Error("makeKey returned empty string")
-			}
+			assert.NotEmpty(t, key, "makeKey returned empty string")
 
 			// Key should at least contain the metric name
-			if !strings.Contains(key, tt.metricName) {
-				t.Errorf("Key should contain metric name '%s', got '%s'", tt.metricName, key)
-			}
+			assert.Contains(t, key, tt.metricName, "Key should contain metric name")
 
 			// If labels exist, key should be different from just the metric name
-			if len(tt.labels) > 0 && key == tt.metricName {
-				t.Error("Key should include labels")
+			if len(tt.labels) > 0 {
+				assert.NotEqual(t, tt.metricName, key, "Key should include labels")
 			}
 		})
 	}
@@ -583,13 +453,8 @@ func TestMetricsWithDifferentLabels(t *testing.T) {
 	value1 := collector.GetCounter("requests", labels1)
 	value2 := collector.GetCounter("requests", labels2)
 
-	if value1 != 10.0 {
-		t.Errorf("Expected counter with prod label to be 10, got %f", value1)
-	}
-
-	if value2 != 5.0 {
-		t.Errorf("Expected counter with dev label to be 5, got %f", value2)
-	}
+	assert.Equal(t, 10.0, value1, "Expected counter with prod label to be 10")
+	assert.Equal(t, 5.0, value2, "Expected counter with dev label to be 5")
 }
 
 func TestConcurrentMetricAccess(t *testing.T) {
@@ -610,9 +475,7 @@ func TestConcurrentMetricAccess(t *testing.T) {
 	wg.Wait()
 
 	value := collector.GetCounter("concurrent_counter", labels)
-	if value != float64(iterations) {
-		t.Errorf("Expected counter value %d after concurrent increments, got %f", iterations, value)
-	}
+	assert.Equal(t, float64(iterations), value, "Expected counter value after concurrent increments")
 
 	// Concurrent gauge operations
 	wg.Add(iterations)
@@ -625,9 +488,7 @@ func TestConcurrentMetricAccess(t *testing.T) {
 	wg.Wait()
 
 	gaugeValue := collector.GetGauge("concurrent_gauge", labels)
-	if gaugeValue != float64(iterations) {
-		t.Errorf("Expected gauge value %d after concurrent additions, got %f", iterations, gaugeValue)
-	}
+	assert.Equal(t, float64(iterations), gaugeValue, "Expected gauge value after concurrent additions")
 
 	// Concurrent histogram observations
 	wg.Add(iterations)
@@ -640,45 +501,34 @@ func TestConcurrentMetricAccess(t *testing.T) {
 	wg.Wait()
 
 	histData := collector.GetHistogram("concurrent_histogram", labels)
-	if histData.Count != uint64(iterations) {
-		t.Errorf("Expected histogram count %d after concurrent observations, got %d", iterations, histData.Count)
-	}
+	assert.Equal(t, uint64(iterations), histData.Count, "Expected histogram count after concurrent observations")
 }
 
 func TestDefaultBuckets(t *testing.T) {
 	buckets := defaultBuckets()
 
-	if len(buckets) == 0 {
-		t.Fatal("defaultBuckets should not return empty slice")
-	}
+	require.NotEmpty(t, buckets, "defaultBuckets should not return empty slice")
 
 	// Check that buckets are in ascending order
 	for i := 1; i < len(buckets); i++ {
-		if buckets[i] <= buckets[i-1] {
-			t.Errorf("Buckets should be in ascending order: %v", buckets)
-			break
-		}
+		assert.Greater(t, buckets[i], buckets[i-1], "Buckets should be in ascending order")
 	}
 
 	// Verify expected Prometheus default buckets
 	expectedBuckets := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
-	if len(buckets) != len(expectedBuckets) {
-		t.Errorf("Expected %d buckets, got %d", len(expectedBuckets), len(buckets))
-	}
+	assert.Equal(t, len(expectedBuckets), len(buckets), "Expected bucket count")
 }
 
 func TestMetricTypes(t *testing.T) {
-	types := []MetricType{
-		MetricTypeCounter,
-		MetricTypeGauge,
-		MetricTypeHistogram,
-		MetricTypeSummary,
+	types := []interfaces.MetricType{
+		interfaces.MetricTypeCounter,
+		interfaces.MetricTypeGauge,
+		interfaces.MetricTypeHistogram,
+		interfaces.MetricTypeSummary,
 	}
 
 	for _, metricType := range types {
-		if metricType == "" {
-			t.Error("Metric type should not be empty")
-		}
+		assert.NotEmpty(t, string(metricType), "Metric type should not be empty")
 	}
 }
 

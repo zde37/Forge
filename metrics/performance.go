@@ -4,9 +4,10 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/zde37/forge/interfaces"
 )
 
-// Metric name constants
 const (
 	// System metrics
 	MetricSystemMemoryAlloc      = "system_memory_alloc_bytes"
@@ -58,10 +59,8 @@ const (
 	// Consensus metrics
 	MetricConsensusDifficulty = "consensus_difficulty"
 	MetricConsensusBlockTime  = "consensus_block_time_seconds"
-)
 
-// Label key constants
-const (
+	// Label key constants
 	LabelWorkerID  = "worker_id"
 	LabelErrorType = "error_type"
 	LabelOperation = "operation"
@@ -70,13 +69,13 @@ const (
 // PerformanceTracker tracks system and application performance metrics
 type PerformanceTracker struct {
 	mu        sync.RWMutex
-	collector Collector
+	collector interfaces.Collector
 	startTime time.Time
 	enabled   bool
 }
 
 // NewPerformanceTracker creates a new performance tracker
-func NewPerformanceTracker(collector Collector) *PerformanceTracker {
+func NewPerformanceTracker(collector interfaces.Collector) *PerformanceTracker {
 	return &PerformanceTracker{
 		collector: collector,
 		startTime: time.Now(),
@@ -254,9 +253,9 @@ func (pt *PerformanceTracker) TrackConsensusMetrics(difficulty uint64, blockTime
 }
 
 // GetSnapshot returns a snapshot of current metrics
-func (pt *PerformanceTracker) GetSnapshot() map[string]Metric {
+func (pt *PerformanceTracker) GetSnapshot() map[string]interfaces.Metric {
 	if !pt.IsEnabled() {
-		return make(map[string]Metric)
+		return make(map[string]interfaces.Metric)
 	}
 
 	return pt.collector.GetAllMetrics()

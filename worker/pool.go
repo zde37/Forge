@@ -9,28 +9,11 @@ import (
 	"github.com/zde37/forge/interfaces"
 )
 
-// DistributionStrategy defines how work is distributed to workers
-type DistributionStrategy string
-
-const (
-	// StrategyRoundRobin distributes work in round-robin fashion
-	StrategyRoundRobin DistributionStrategy = "round_robin"
-
-	// StrategyLeastBusy distributes work to the least busy worker
-	StrategyLeastBusy DistributionStrategy = "least_busy"
-
-	// StrategyRandom distributes work randomly
-	StrategyRandom DistributionStrategy = "random"
-
-	// StrategyBroadcast sends work to all workers
-	StrategyBroadcast DistributionStrategy = "broadcast"
-)
-
-// Pool implements the WorkerPool interface
-type Pool struct {
+// WorkerPool implements the WorkerPool interface
+type WorkerPool struct {
 	mu               sync.RWMutex
 	workers          []interfaces.Worker
-	strategy         DistributionStrategy
+	strategy         interfaces.DistributionStrategy
 	maxWorkers       int
 	workQueue        chan interfaces.WorkPackage
 	resultQueue      chan interfaces.WorkResult
@@ -52,22 +35,12 @@ type PoolMetrics struct {
 	activeWorkers   int
 	idleWorkers     int
 	queuedJobs      int
-	workerMetrics   map[string]*WorkerStats
+	workerMetrics   map[string]*interfaces.WorkerMetrics
 }
 
-// WorkerStats contains statistics for a specific worker
-type WorkerStats struct {
-	JobsProcessed  uint64
-	JobsSucceeded  uint64
-	JobsFailed     uint64
-	TotalDuration  time.Duration
-	AvgDuration    time.Duration
-	LastActiveTime time.Time
-}
-
-// NewPool creates a new worker pool
-func NewPool(maxWorkers int, strategy DistributionStrategy) *Pool {
-	return &Pool{
+// NewWorkerPool creates a new worker pool
+func NewWorkerPool(maxWorkers int, strategy interfaces.DistributionStrategy) *WorkerPool {
+	return &WorkerPool{
 		workers:     []interfaces.Worker{},
 		strategy:    strategy,
 		maxWorkers:  maxWorkers,
@@ -79,7 +52,7 @@ func NewPool(maxWorkers int, strategy DistributionStrategy) *Pool {
 }
 
 // AddWorker adds a worker to the pool
-func (p *Pool) AddWorker(worker interfaces.Worker) error {
+func (p *WorkerPool) AddWorker(worker interfaces.Worker) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -102,8 +75,15 @@ func (p *Pool) AddWorker(worker interfaces.Worker) error {
 
 	// Initialize metrics for this worker
 	p.metrics.mu.Lock()
-	p.metrics.workerMetrics[worker.GetID()] = &WorkerStats{
-		LastActiveTime: time.Now(),
+	p.metrics.workerMetrics[worker.GetID()] = &interfaces.WorkerMetrics{
+		TotalIterations:   0,
+		SuccessfulResults: 0,
+		FailedAttempts:    0,
+		CurrentThroughput: 0,
+		AverageThroughput: 0,
+		PeakThroughput:    0,
+		Uptime:            0,
+		LastResultFound:   nil,
 	}
 	p.metrics.mu.Unlock()
 
@@ -111,7 +91,7 @@ func (p *Pool) AddWorker(worker interfaces.Worker) error {
 }
 
 // RemoveWorker removes a worker by ID
-func (p *Pool) RemoveWorker(id string) error {
+func (p *WorkerPool) RemoveWorker(id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -132,7 +112,7 @@ func (p *Pool) RemoveWorker(id string) error {
 }
 
 // GetWorkers returns all workers in the pool
-func (p *Pool) GetWorkers() []interfaces.Worker {
+func (p *WorkerPool) GetWorkers() []interfaces.Worker {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
@@ -143,7 +123,7 @@ func (p *Pool) GetWorkers() []interfaces.Worker {
 }
 
 // Start starts the worker pool
-func (p *Pool) Start(ctx context.Context) error {
+func (p *WorkerPool) Start(ctx context.Context) error {
 	p.mu.Lock()
 	if p.running {
 		p.mu.Unlock()
@@ -176,7 +156,7 @@ func (p *Pool) Start(ctx context.Context) error {
 }
 
 // Stop stops the worker pool
-func (p *Pool) Stop(ctx context.Context) error {
+func (p *WorkerPool) Stop(ctx context.Context) error {
 	p.mu.Lock()
 	if !p.running {
 		p.mu.Unlock()
@@ -204,7 +184,7 @@ func (p *Pool) Stop(ctx context.Context) error {
 }
 
 // Submit submits work to the pool
-func (p *Pool) Submit(work interfaces.WorkPackage) error {
+func (p *WorkerPool) Submit(work interfaces.WorkPackage) error {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
@@ -225,7 +205,7 @@ func (p *Pool) Submit(work interfaces.WorkPackage) error {
 }
 
 // GetResult retrieves a work result
-func (p *Pool) GetResult(ctx context.Context) (interfaces.WorkResult, error) {
+func (p *WorkerPool) GetResult(ctx context.Context) (interfaces.WorkResult, error) {
 	select {
 	case result := <-p.resultQueue:
 		return result, nil
@@ -235,7 +215,7 @@ func (p *Pool) GetResult(ctx context.Context) (interfaces.WorkResult, error) {
 }
 
 // dispatcher dispatches work to workers based on the strategy
-func (p *Pool) dispatcher(ctx context.Context) {
+func (p *WorkerPool) dispatcher(ctx context.Context) {
 	defer p.wg.Done()
 
 	for {
@@ -257,7 +237,7 @@ func (p *Pool) dispatcher(ctx context.Context) {
 }
 
 // dispatchWork dispatches work to a worker based on the strategy
-func (p *Pool) dispatchWork(ctx context.Context, work interfaces.WorkPackage) {
+func (p *WorkerPool) dispatchWork(ctx context.Context, work interfaces.WorkPackage) {
 	p.mu.RLock()
 	strategy := p.strategy
 	workers := make([]interfaces.Worker, len(p.workers))
@@ -269,21 +249,28 @@ func (p *Pool) dispatchWork(ctx context.Context, work interfaces.WorkPackage) {
 	}
 
 	switch strategy {
-	case StrategyRoundRobin:
+	case interfaces.StrategyRoundRobin:
 		p.dispatchRoundRobin(ctx, work, workers)
-	case StrategyLeastBusy:
+	case interfaces.StrategyLeastBusy:
 		p.dispatchLeastBusy(ctx, work, workers)
-	case StrategyRandom:
+	case interfaces.StrategyLoadBalanced:
+		// For now, use the same implementation as LeastBusy
+		// TODO: Implement more sophisticated load balancing
+		p.dispatchLeastBusy(ctx, work, workers)
+	case interfaces.StrategyRandom:
 		p.dispatchRandom(ctx, work, workers)
-	case StrategyBroadcast:
+	case interfaces.StrategyBroadcast:
 		p.dispatchBroadcast(ctx, work, workers)
+	case interfaces.StrategyPriority:
+		// TODO: Implement priority-based distribution
+		p.dispatchRoundRobin(ctx, work, workers)
 	default:
 		p.dispatchRoundRobin(ctx, work, workers)
 	}
 }
 
 // dispatchRoundRobin dispatches work in round-robin fashion
-func (p *Pool) dispatchRoundRobin(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
+func (p *WorkerPool) dispatchRoundRobin(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
 	p.mu.Lock()
 	worker := workers[p.currentWorkerIdx]
 	p.currentWorkerIdx = (p.currentWorkerIdx + 1) % len(workers)
@@ -293,7 +280,7 @@ func (p *Pool) dispatchRoundRobin(ctx context.Context, work interfaces.WorkPacka
 }
 
 // dispatchLeastBusy dispatches work to the least busy worker
-func (p *Pool) dispatchLeastBusy(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
+func (p *WorkerPool) dispatchLeastBusy(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
 	// Find the worker with the least active jobs
 	var leastBusyWorker interfaces.Worker
 	minJobs := uint64(^uint64(0)) // max uint64
@@ -305,7 +292,7 @@ func (p *Pool) dispatchLeastBusy(ctx context.Context, work interfaces.WorkPackag
 			leastBusyWorker = worker
 			break
 		}
-		activeJobs := stats.JobsProcessed - stats.JobsSucceeded - stats.JobsFailed
+		activeJobs := stats.TotalIterations - stats.SuccessfulResults - stats.FailedAttempts
 		if activeJobs < minJobs {
 			minJobs = activeJobs
 			leastBusyWorker = worker
@@ -319,21 +306,21 @@ func (p *Pool) dispatchLeastBusy(ctx context.Context, work interfaces.WorkPackag
 }
 
 // dispatchRandom dispatches work to a random worker
-func (p *Pool) dispatchRandom(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
+func (p *WorkerPool) dispatchRandom(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
 	// Simple pseudo-random selection using time
 	idx := int(time.Now().UnixNano()) % len(workers)
 	p.processWork(ctx, workers[idx], work)
 }
 
 // dispatchBroadcast sends work to all workers
-func (p *Pool) dispatchBroadcast(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
+func (p *WorkerPool) dispatchBroadcast(ctx context.Context, work interfaces.WorkPackage, workers []interfaces.Worker) {
 	for _, worker := range workers {
 		go p.processWork(ctx, worker, work)
 	}
 }
 
 // processWork processes work with a worker
-func (p *Pool) processWork(ctx context.Context, worker interfaces.Worker, work interfaces.WorkPackage) {
+func (p *WorkerPool) processWork(ctx context.Context, worker interfaces.Worker, work interfaces.WorkPackage) {
 	start := time.Now()
 
 	result, err := worker.Process(ctx, work)
@@ -365,30 +352,48 @@ func (p *Pool) processWork(ctx context.Context, worker interfaces.Worker, work i
 }
 
 // updateWorkerMetrics updates metrics for a specific worker
-func (p *Pool) updateWorkerMetrics(id string, success bool, duration time.Duration) {
+func (p *WorkerPool) updateWorkerMetrics(id string, success bool, duration time.Duration) {
 	p.metrics.mu.Lock()
 	defer p.metrics.mu.Unlock()
 
-	stats, exists := p.metrics.workerMetrics[id]
+	metrics, exists := p.metrics.workerMetrics[id]
 	if !exists {
-		stats = &WorkerStats{}
-		p.metrics.workerMetrics[id] = stats
+		now := time.Now()
+		metrics = &interfaces.WorkerMetrics{
+			LastResultFound: &now,
+		}
+		p.metrics.workerMetrics[id] = metrics
 	}
 
-	stats.JobsProcessed++
+	metrics.TotalIterations++
 	if success {
-		stats.JobsSucceeded++
+		metrics.SuccessfulResults++
+		now := time.Now()
+		metrics.LastResultFound = &now
 	} else {
-		stats.JobsFailed++
+		metrics.FailedAttempts++
 	}
 
-	stats.TotalDuration += duration
-	stats.AvgDuration = time.Duration(int64(stats.TotalDuration) / int64(stats.JobsProcessed))
-	stats.LastActiveTime = time.Now()
+	// Update throughput calculations
+	if metrics.TotalIterations > 0 {
+		// Calculate average throughput based on duration
+		if duration > 0 {
+			currentThroughput := float64(time.Second) / float64(duration)
+			metrics.CurrentThroughput = currentThroughput
+
+			// Update average throughput
+			metrics.AverageThroughput = (metrics.AverageThroughput*float64(metrics.TotalIterations-1) + currentThroughput) / float64(metrics.TotalIterations)
+
+			// Update peak throughput
+			if currentThroughput > metrics.PeakThroughput {
+				metrics.PeakThroughput = currentThroughput
+			}
+		}
+	}
 }
 
 // GetMetrics returns pool metrics
-func (p *Pool) GetMetrics() *PoolMetrics {
+func (p *WorkerPool) GetMetrics() *PoolMetrics {
 	p.metrics.mu.RLock()
 	defer p.metrics.mu.RUnlock()
 
@@ -405,43 +410,42 @@ func (p *Pool) GetMetrics() *PoolMetrics {
 	}
 }
 
-// GetWorkerStats returns statistics for a specific worker
-func (p *Pool) GetWorkerStats(id string) (*WorkerStats, error) {
+// GetWorkerMetrics returns metrics for a specific worker
+func (p *WorkerPool) GetWorkerMetrics(id string) (*interfaces.WorkerMetrics, error) {
 	p.metrics.mu.RLock()
 	defer p.metrics.mu.RUnlock()
 
-	stats, exists := p.metrics.workerMetrics[id]
+	metrics, exists := p.metrics.workerMetrics[id]
 	if !exists {
 		return nil, fmt.Errorf("worker '%s' not found", id)
 	}
 
-	// Return a copy
-	return &WorkerStats{
-		JobsProcessed:  stats.JobsProcessed,
-		JobsSucceeded:  stats.JobsSucceeded,
-		JobsFailed:     stats.JobsFailed,
-		TotalDuration:  stats.TotalDuration,
-		AvgDuration:    stats.AvgDuration,
-		LastActiveTime: stats.LastActiveTime,
-	}, nil
+	// Return a copy to avoid concurrent modification
+	metricsCopy := *metrics
+	if metrics.LastResultFound != nil {
+		t := *metrics.LastResultFound
+		metricsCopy.LastResultFound = &t
+	}
+
+	return &metricsCopy, nil
 }
 
 // SetStrategy sets the work distribution strategy
-func (p *Pool) SetStrategy(strategy DistributionStrategy) {
+func (p *WorkerPool) SetStrategy(strategy interfaces.DistributionStrategy) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.strategy = strategy
 }
 
 // GetStrategy returns the current distribution strategy
-func (p *Pool) GetStrategy() DistributionStrategy {
+func (p *WorkerPool) GetStrategy() interfaces.DistributionStrategy {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.strategy
 }
 
 // IsRunning returns whether the pool is running
-func (p *Pool) IsRunning() bool {
+func (p *WorkerPool) IsRunning() bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.running
@@ -450,6 +454,6 @@ func (p *Pool) IsRunning() bool {
 // NewPoolMetrics creates new pool metrics
 func NewPoolMetrics() *PoolMetrics {
 	return &PoolMetrics{
-		workerMetrics: make(map[string]*WorkerStats),
+		workerMetrics: make(map[string]*interfaces.WorkerMetrics),
 	}
 }

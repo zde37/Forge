@@ -4,113 +4,37 @@ import (
 	"context"
 	"fmt"
 	"sync"
-)
 
-// Plugin represents a consensus plugin that can extend functionality
-type Plugin interface {
-	// GetName returns the unique name of the plugin
-	GetName() string
-
-	// GetVersion returns the plugin version
-	GetVersion() string
-
-	// Initialize is called when the plugin is registered
-	Initialize(ctx context.Context, config map[string]any) error
-
-	// Start begins plugin operations
-	Start(ctx context.Context) error
-
-	// Stop halts plugin operations
-	Stop() error
-
-	// GetDependencies returns plugin names this plugin depends on
-	GetDependencies() []string
-
-	// GetCapabilities returns what capabilities this plugin provides
-	GetCapabilities() []Capability
-
-	// GetStatus returns the current plugin status
-	GetStatus() PluginStatus
-}
-
-// Capability represents a specific capability a plugin provides
-type Capability string
-
-const (
-	// CapabilityValidator indicates the plugin provides validation
-	CapabilityValidator Capability = "validator"
-
-	// CapabilityWorker indicates the plugin provides consensus work processing
-	CapabilityWorker Capability = "worker"
-
-	// CapabilityHasher indicates the plugin provides hashing
-	CapabilityHasher Capability = "hasher"
-
-	// CapabilityMonitor indicates the plugin provides monitoring
-	CapabilityMonitor Capability = "monitor"
-
-	// CapabilityStorage indicates the plugin provides storage
-	CapabilityStorage Capability = "storage"
-
-	// CapabilityNetwork indicates the plugin provides networking
-	CapabilityNetwork Capability = "network"
-)
-
-// PluginStatus represents the current state of a plugin
-type PluginStatus struct {
-	State   PluginState    `json:"state"`
-	Message string         `json:"message,omitempty"`
-	Error   error          `json:"error,omitempty"`
-	Metrics map[string]any `json:"metrics,omitempty"`
-}
-
-// PluginState represents the plugin's lifecycle state
-type PluginState string
-
-const (
-	// PluginStateUninitialized means the plugin hasn't been initialized
-	PluginStateUninitialized PluginState = "uninitialized"
-
-	// PluginStateInitialized means the plugin is initialized but not started
-	PluginStateInitialized PluginState = "initialized"
-
-	// PluginStateRunning means the plugin is actively running
-	PluginStateRunning PluginState = "running"
-
-	// PluginStateStopped means the plugin has been stopped
-	PluginStateStopped PluginState = "stopped"
-
-	// PluginStateError means the plugin encountered an error
-	PluginStateError PluginState = "error"
+	"github.com/zde37/forge/interfaces"
 )
 
 // Registry manages plugin registration and lifecycle
 type Registry struct {
-	mu       sync.RWMutex
-	plugins  map[string]Plugin
-	hooks    map[HookPoint][]Hook
-	order    []string // Maintains registration order
-	started  bool
-	ctx      context.Context
-	cancel   context.CancelFunc
-	eventBus *EventBus
+	mu          sync.RWMutex
+	plugins     map[string]interfaces.Plugin
+	hookManager *HookManager
+	order       []string // Maintains registration order
+	started     bool
+	ctx         context.Context
+	cancel      context.CancelFunc
+	eventBus    *EventBus
 }
 
 // NewRegistry creates a new plugin registry
 func NewRegistry() *Registry {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Registry{
-		plugins:  make(map[string]Plugin),
-		hooks:    make(map[HookPoint][]Hook),
-		order:    []string{},
-		eventBus: NewEventBus(),
-		ctx:      ctx,
-		cancel:   cancel,
+		plugins:     make(map[string]interfaces.Plugin),
+		hookManager: NewHookManager(),
+		order:       []string{},
+		eventBus:    NewEventBus(),
+		ctx:         ctx,
+		cancel:      cancel,
 	}
 }
 
 // Register adds a plugin to the registry
-func (r *Registry) Register(plugin Plugin) error {
+func (r *Registry) Register(plugin interfaces.Plugin) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -176,7 +100,7 @@ func (r *Registry) Unregister(name string) error {
 }
 
 // Get returns a plugin by name
-func (r *Registry) Get(name string) (Plugin, error) {
+func (r *Registry) Get(name string) (interfaces.Plugin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -189,11 +113,11 @@ func (r *Registry) Get(name string) (Plugin, error) {
 }
 
 // GetByCapability returns all plugins with a specific capability
-func (r *Registry) GetByCapability(capability Capability) []Plugin {
+func (r *Registry) GetByCapability(capability interfaces.Capability) []interfaces.Plugin {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	var result []Plugin
+	var result []interfaces.Plugin
 	for _, plugin := range r.plugins {
 		for _, cap := range plugin.GetCapabilities() {
 			if cap == capability {
@@ -206,11 +130,11 @@ func (r *Registry) GetByCapability(capability Capability) []Plugin {
 }
 
 // List returns all registered plugins
-func (r *Registry) List() []Plugin {
+func (r *Registry) List() []interfaces.Plugin {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	result := make([]Plugin, 0, len(r.order))
+	result := make([]interfaces.Plugin, 0, len(r.order))
 	for _, name := range r.order {
 		result = append(result, r.plugins[name])
 	}
@@ -289,34 +213,24 @@ func (r *Registry) StopAll() error {
 	return firstErr
 }
 
-// RegisterHook registers a hook for a specific hook point
-func (r *Registry) RegisterHook(point HookPoint, hook Hook) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.hooks[point] = append(r.hooks[point], hook)
+// RegisterHook registers a hook for a specific hook point with priority support
+func (r *Registry) RegisterHook(point HookPoint, hook interfaces.Hook) {
+	r.hookManager.Register(point, hook)
 }
 
-// ExecuteHooks executes all hooks for a specific point
+// ExecuteHooks executes all hooks for a specific point in priority order
 func (r *Registry) ExecuteHooks(point HookPoint, data any) error {
-	r.mu.RLock()
-	hooks := r.hooks[point]
-	r.mu.RUnlock()
-
-	for _, hook := range hooks {
-		if err := hook.Execute(r.ctx, data); err != nil {
-			if !hook.ContinueOnError() {
-				return fmt.Errorf("hook execution failed at %s: %w", point, err)
-			}
-		}
-	}
-
-	return nil
+	return r.hookManager.Execute(r.ctx, point, data)
 }
 
 // GetEventBus returns the event bus for publishing/subscribing to events
 func (r *Registry) GetEventBus() *EventBus {
 	return r.eventBus
+}
+
+// GetHookManager returns the hook manager for direct access to hook operations
+func (r *Registry) GetHookManager() *HookManager {
+	return r.hookManager
 }
 
 // Close shuts down the registry and all plugins
@@ -326,4 +240,39 @@ func (r *Registry) Close() error {
 	}
 	r.eventBus.Close()
 	return nil
+}
+
+// Clone creates a deep copy of the Registry
+// Note: This clones the structure but plugins themselves are references (as they're interfaces)
+// The cloned registry will have:
+// - The same plugins registered (but not initialized/started)
+// - A clone of the HookManager with all hooks
+// - A new EventBus (subscriptions are not cloned)
+func (r *Registry) Clone() *Registry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	// Create a new registry
+	newRegistry := NewRegistry()
+
+	// Copy plugins (the plugins themselves are interfaces, so we copy references)
+	// We maintain the same registration order
+	for _, name := range r.order {
+		if plugin, exists := r.plugins[name]; exists {
+			// Register the plugin in the new registry
+			// We ignore errors here since these plugins were already validated
+			_ = newRegistry.Register(plugin)
+		}
+	}
+
+	// Clone the HookManager with all hooks and priorities
+	newRegistry.hookManager = r.hookManager.Clone()
+
+	// Note: We don't clone the EventBus subscriptions as they're runtime state
+	// The new registry gets a fresh EventBus
+
+	// We also don't copy the started state or context
+	// The cloned registry is in a fresh, unstarted state
+
+	return newRegistry
 }

@@ -4,22 +4,22 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/zde37/forge/interfaces"
-	"github.com/zde37/forge/plugin"
 	"maps"
 	"slices"
+
+	"github.com/zde37/forge/interfaces"
+	"github.com/zde37/forge/plugin"
 )
 
-// ConsensusBuilder provides a fluent API for building consensus implementations
+// ConsensusBuilder provides a fluent API for configuring consensus implementations
+// As a framework, Forge does not provide implementations - users must provide their own
 type ConsensusBuilder struct {
-	consensusType string
-	config        *Config
-	validators    []interfaces.Validator
-	workers       []interfaces.Worker
-	plugins       []plugin.Plugin
-	hooks         map[plugin.HookPoint][]plugin.Hook
-	eventBus      *plugin.EventBus
-	errors        []error
+	consensus  interfaces.Consensus // The user-provided consensus implementation
+	config     *Config
+	validators []interfaces.Validator
+	workers    []interfaces.Worker
+	registry   *plugin.Registry // Single source of truth for plugins, hooks, and events
+	errors     []error
 }
 
 // Config holds configuration for consensus building
@@ -54,26 +54,21 @@ type Config struct {
 	EnableProfiling bool `json:"enable_profiling"`
 }
 
-// NewConsensusBuilder creates a new consensus builder
-func NewConsensusBuilder() *ConsensusBuilder {
-	return &ConsensusBuilder{
-		config:   &Config{Parameters: make(map[string]any)},
-		hooks:    make(map[plugin.HookPoint][]plugin.Hook),
-		eventBus: plugin.NewEventBus(),
+// NewConsensusBuilder creates a new builder with the user-provided consensus implementation
+func NewConsensusBuilder(consensus interfaces.Consensus) *ConsensusBuilder {
+	if consensus == nil {
+		panic("consensus implementation cannot be nil - Forge is a framework that requires user-provided implementations")
 	}
-}
-
-// WithType sets the consensus type (e.g., ConsensusTypePoW, ConsensusTypePoS)
-func (b *ConsensusBuilder) WithType(consensusType ConsensusType) *ConsensusBuilder {
-	b.consensusType = string(consensusType)
-	b.config.ConsensusType = string(consensusType)
-	return b
+	return &ConsensusBuilder{
+		consensus: consensus,
+		config:    &Config{Parameters: make(map[string]any)},
+		registry:  plugin.NewRegistry(),
+	}
 }
 
 // WithConfig applies a complete configuration
 func (b *ConsensusBuilder) WithConfig(config *Config) *ConsensusBuilder {
 	b.config = config
-	b.consensusType = config.ConsensusType
 	return b
 }
 
@@ -108,14 +103,16 @@ func (b *ConsensusBuilder) WithWorkerCount(count int) *ConsensusBuilder {
 }
 
 // WithPlugin adds a plugin to the consensus
-func (b *ConsensusBuilder) WithPlugin(plugin plugin.Plugin) *ConsensusBuilder {
-	b.plugins = append(b.plugins, plugin)
+func (b *ConsensusBuilder) WithPlugin(p interfaces.Plugin) *ConsensusBuilder {
+	if err := b.registry.Register(p); err != nil {
+		b.errors = append(b.errors, fmt.Errorf("failed to register plugin: %w", err))
+	}
 	return b
 }
 
-// WithHook adds a hook at a specific point
-func (b *ConsensusBuilder) WithHook(point plugin.HookPoint, hook plugin.Hook) *ConsensusBuilder {
-	b.hooks[point] = append(b.hooks[point], hook)
+// WithHook adds a hook at a specific point with priority support
+func (b *ConsensusBuilder) WithHook(point plugin.HookPoint, hook interfaces.Hook) *ConsensusBuilder {
+	b.registry.RegisterHook(point, hook)
 	return b
 }
 
@@ -177,8 +174,8 @@ func (b *ConsensusBuilder) WithCacheSize(size int) *ConsensusBuilder {
 
 // Validate checks if the configuration is valid
 func (b *ConsensusBuilder) Validate() error {
-	if b.consensusType == "" {
-		return fmt.Errorf("consensus type not specified")
+	if b.consensus == nil {
+		return fmt.Errorf("consensus implementation not provided")
 	}
 
 	if b.config.WorkerCount < 0 {
@@ -199,84 +196,68 @@ func (b *ConsensusBuilder) Validate() error {
 	return nil
 }
 
-// Build creates the consensus implementation
+// Build configures and returns the consensus implementation
+// This method wires up validators and workers with the consensus
+// Use BuildWithContext() if you need workers started and plugins initialized
 func (b *ConsensusBuilder) Build() (interfaces.Consensus, error) {
 	// Validate configuration
 	if err := b.Validate(); err != nil {
 		return nil, fmt.Errorf("validation failed: %w", err)
 	}
 
-	// Create consensus based on type
-	var consensus interfaces.Consensus
-
-	switch ConsensusType(b.consensusType) {
-	case ConsensusTypePoW:
-		consensus = b.buildPoW()
-	case ConsensusTypePoS:
-		consensus = b.buildPoS()
-	case ConsensusTypePBFT:
-		consensus = b.buildPBFT()
-	case ConsensusTypeRaft:
-		consensus = b.buildRaft()
-	case ConsensusTypeCustom:
-		consensus = b.buildCustom()
-	default:
-		return nil, fmt.Errorf(ErrUnsupportedConsensusType, b.consensusType)
-	}
-
-	if consensus == nil {
-		return nil, fmt.Errorf("failed to create consensus of type: %s", b.consensusType)
-	}
-
-	// Register validators
+	// Register validators with the consensus
 	for _, validator := range b.validators {
-		if err := consensus.RegisterValidator(validator); err != nil {
+		if err := b.consensus.RegisterValidator(validator); err != nil {
 			return nil, fmt.Errorf("failed to register validator: %w", err)
 		}
 	}
 
-	// Register workers
+	// Register workers with the consensus
 	for _, worker := range b.workers {
-		if err := consensus.RegisterWorker(worker); err != nil {
+		if err := b.consensus.RegisterWorker(worker); err != nil {
 			return nil, fmt.Errorf("failed to register worker: %w", err)
 		}
 	}
 
-	return consensus, nil
+	return b.consensus, nil
 }
 
-// BuildWithContext creates the consensus implementation with a context
+// BuildWithContext builds the consensus AND starts components that need initialization
+// This method:
+// 1. Calls Build() to wire up all dependencies
+// 2. Starts workers (they have Start methods)
+// 3. Initializes and starts plugins (if any exist)
+// Use this instead of Build() when you need to start workers or initialize plugins
 func (b *ConsensusBuilder) BuildWithContext(ctx context.Context) (interfaces.Consensus, error) {
 	consensus, err := b.Build()
 	if err != nil {
 		return nil, err
 	}
 
-	// Initialize plugins if any
-	if len(b.plugins) > 0 {
-		pluginRegistry := plugin.NewRegistry()
-		for _, p := range b.plugins {
-			if err := pluginRegistry.Register(p); err != nil {
-				return nil, fmt.Errorf("failed to register plugin: %w", err)
-			}
+	// Start all workers
+	for _, worker := range b.workers {
+		if err := worker.Start(ctx); err != nil {
+			return nil, fmt.Errorf("failed to start worker %s: %w", worker.GetID(), err)
 		}
+	}
 
-		// Initialize all plugins
-		pluginConfigs := make(map[string]map[string]any)
-		for name, config := range b.config.PluginConfigs {
-			if configMap, ok := config.(map[string]any); ok {
-				pluginConfigs[name] = configMap
-			}
+	// Initialize and start plugins using the existing registry
+	// Prepare plugin configurations
+	pluginConfigs := make(map[string]map[string]any)
+	for name, config := range b.config.PluginConfigs {
+		if configMap, ok := config.(map[string]any); ok {
+			pluginConfigs[name] = configMap
 		}
+	}
 
-		if err := pluginRegistry.InitializeAll(ctx, pluginConfigs); err != nil {
-			return nil, fmt.Errorf("failed to initialize plugins: %w", err)
-		}
+	// Initialize all registered plugins
+	if err := b.registry.InitializeAll(ctx, pluginConfigs); err != nil {
+		return nil, fmt.Errorf("failed to initialize plugins: %w", err)
+	}
 
-		// Start all plugins
-		if err := pluginRegistry.StartAll(ctx); err != nil {
-			return nil, fmt.Errorf("failed to start plugins: %w", err)
-		}
+	// Start all plugins
+	if err := b.registry.StartAll(ctx); err != nil {
+		return nil, fmt.Errorf("failed to start plugins: %w", err)
 	}
 
 	return consensus, nil
@@ -289,60 +270,33 @@ func (b *ConsensusBuilder) GetConfig() *Config {
 
 // GetEventBus returns the event bus for event handling
 func (b *ConsensusBuilder) GetEventBus() *plugin.EventBus {
-	return b.eventBus
+	return b.registry.GetEventBus()
 }
 
-// Reset resets the builder to initial state
+// GetHookManager returns the hook manager for hook execution
+func (b *ConsensusBuilder) GetHookManager() *plugin.HookManager {
+	return b.registry.GetHookManager()
+}
+
+// GetRegistry returns the plugin registry
+func (b *ConsensusBuilder) GetRegistry() *plugin.Registry {
+	return b.registry
+}
+
+// Reset resets the builder to initial state but keeps the consensus implementation
 func (b *ConsensusBuilder) Reset() *ConsensusBuilder {
-	return NewConsensusBuilder()
+	return NewConsensusBuilder(b.consensus)
 }
 
 // Clone creates a copy of the builder with the same configuration
 func (b *ConsensusBuilder) Clone() *ConsensusBuilder {
-	newBuilder := NewConsensusBuilder()
-	newBuilder.consensusType = b.consensusType
+	newBuilder := NewConsensusBuilder(b.consensus)
 	newBuilder.config = b.config // Note: This is a shallow copy
 	newBuilder.validators = slices.Clone(b.validators)
 	newBuilder.workers = slices.Clone(b.workers)
-	newBuilder.plugins = append([]plugin.Plugin{}, b.plugins...)
 
-	// Copy hooks
-	for point, hooks := range b.hooks {
-		newBuilder.hooks[point] = slices.Clone(hooks)
-	}
+	// Clone the registry to copy all plugins and hooks
+	newBuilder.registry = b.registry.Clone()
 
 	return newBuilder
-}
-
-// These are placeholder methods that would be implemented based on specific consensus types
-// In a real implementation, these would create actual consensus implementations
-
-func (b *ConsensusBuilder) buildPoW() interfaces.Consensus {
-	// This would create a Proof of Work consensus
-	// For now, returning nil as the actual implementation will be in examples/proof-of-work
-	return nil
-}
-
-func (b *ConsensusBuilder) buildPoS() interfaces.Consensus {
-	// This would create a Proof of Stake consensus
-	// For now, returning nil as the actual implementation will be in examples/proof-of-stake
-	return nil
-}
-
-func (b *ConsensusBuilder) buildPBFT() interfaces.Consensus {
-	// This would create a PBFT consensus
-	// For now, returning nil as the actual implementation will be in examples/pbft
-	return nil
-}
-
-func (b *ConsensusBuilder) buildRaft() interfaces.Consensus {
-	// This would create a Raft consensus
-	// For now, returning nil as the actual implementation will be in examples/raft
-	return nil
-}
-
-func (b *ConsensusBuilder) buildCustom() interfaces.Consensus {
-	// This would create a custom consensus based on provided configuration
-	// For now, returning nil
-	return nil
 }

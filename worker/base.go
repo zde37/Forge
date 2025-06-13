@@ -12,24 +12,26 @@ import (
 // BaseWorker provides a basic implementation of the Worker interface
 // Users can embed this in their own workers to get default functionality
 type BaseWorker struct {
-	mu         sync.RWMutex
-	id         string
-	workerType string
-	enabled    bool
-	running    bool
-	metrics    *BaseWorkerMetrics
-	config     map[string]any
+	mu          sync.RWMutex
+	id          string
+	workerType  string
+	address     string
+	enabled     bool
+	running     bool
+	metrics     *BaseWorkerMetrics
+	config      map[string]any
+	workerCount int
+	throughput  float64
+	listeners   []interfaces.WorkerListener
+	listenersMu sync.RWMutex
 }
 
-// BaseWorkerMetrics tracks basic worker statistics
+// BaseWorkerMetrics wraps interfaces.WorkerMetrics with thread-safety
 type BaseWorkerMetrics struct {
-	mu              sync.RWMutex
-	jobsProcessed   uint64
-	jobsSucceeded   uint64
-	jobsFailed      uint64
-	totalDuration   time.Duration
-	averageDuration time.Duration
-	lastJobTime     time.Time
+	interfaces.WorkerMetrics
+	mu            sync.RWMutex
+	totalDuration time.Duration
+	startTime     time.Time
 }
 
 // NewBaseWorker creates a new base worker
@@ -39,8 +41,23 @@ func NewBaseWorker(id, workerType string) *BaseWorker {
 		workerType: workerType,
 		enabled:    true,
 		running:    false,
-		metrics:    &BaseWorkerMetrics{},
-		config:     make(map[string]any),
+		metrics: &BaseWorkerMetrics{
+			WorkerMetrics: interfaces.WorkerMetrics{
+				TotalIterations:   0,
+				SuccessfulResults: 0,
+				FailedAttempts:    0,
+				CurrentThroughput: 0,
+				AverageThroughput: 0,
+				PeakThroughput:    0,
+				Uptime:            0,
+				LastResultFound:   nil,
+			},
+			startTime: time.Now(),
+		},
+		config:      make(map[string]any),
+		workerCount: 1, // Default to single worker
+		throughput:  0.0,
+		listeners:   []interfaces.WorkerListener{},
 	}
 }
 
@@ -56,6 +73,21 @@ func (w *BaseWorker) GetType() string {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return w.workerType
+}
+
+// GetAddress returns the worker's reward address
+func (w *BaseWorker) GetAddress() string {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.address
+}
+
+// SetAddress sets the worker's reward address
+func (w *BaseWorker) SetAddress(address string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.address = address
+	return nil
 }
 
 // IsEnabled returns whether the worker is enabled
@@ -117,15 +149,138 @@ func (w *BaseWorker) GetMetrics() interfaces.WorkerMetrics {
 	w.metrics.mu.RLock()
 	defer w.metrics.mu.RUnlock()
 
+	// Calculate values without modifying the struct
+	uptime := time.Since(w.metrics.startTime)
 	throughput := w.calculateThroughputUnsafe()
 
-	return interfaces.WorkerMetrics{
-		TotalIterations:   w.metrics.jobsProcessed,
-		SuccessfulResults: w.metrics.jobsSucceeded,
-		FailedAttempts:    w.metrics.jobsFailed,
-		CurrentThroughput: throughput,
-		AverageThroughput: throughput,
-		PeakThroughput:    throughput,
+	// Create a copy with updated values
+	metricsCopy := w.metrics.WorkerMetrics
+	metricsCopy.Uptime = uptime
+	metricsCopy.CurrentThroughput = throughput
+
+	if w.metrics.LastResultFound != nil {
+		t := *w.metrics.LastResultFound
+		metricsCopy.LastResultFound = &t
+	}
+
+	return metricsCopy
+}
+
+// GetThroughput returns the current work throughput
+func (w *BaseWorker) GetThroughput() float64 {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	// If we have a custom throughput set, return it
+	if w.throughput > 0 {
+		return w.throughput
+	}
+
+	// Otherwise calculate from metrics
+	w.metrics.mu.RLock()
+	defer w.metrics.mu.RUnlock()
+	return w.calculateThroughputUnsafe()
+}
+
+// GetWorkerCount returns the number of concurrent workers
+func (w *BaseWorker) GetWorkerCount() int {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.workerCount
+}
+
+// SetWorkerCount adjusts the number of concurrent workers
+func (w *BaseWorker) SetWorkerCount(count int) error {
+	if count < 1 {
+		return fmt.Errorf("worker count must be at least 1")
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.workerCount = count
+
+	// Notify listeners about the change
+	w.notifyListeners(interfaces.WorkerEvent{
+		Type:      interfaces.WorkerEventCountChanged,
+		WorkerID:  w.id,
+		Timestamp: time.Now(),
+		Data:      count,
+	})
+
+	return nil
+}
+
+// RegisterListener registers a listener for worker events
+func (w *BaseWorker) RegisterListener(listener interfaces.WorkerListener) {
+	if listener == nil {
+		return
+	}
+
+	w.listenersMu.Lock()
+	defer w.listenersMu.Unlock()
+	w.listeners = append(w.listeners, listener)
+}
+
+// UnregisterListener removes a worker event listener
+func (w *BaseWorker) UnregisterListener(listener interfaces.WorkerListener) {
+	if listener == nil {
+		return
+	}
+
+	w.listenersMu.Lock()
+	defer w.listenersMu.Unlock()
+
+	// Find and remove the listener
+	for i, l := range w.listeners {
+		if l == listener {
+			w.listeners = append(w.listeners[:i], w.listeners[i+1:]...)
+			break
+		}
+	}
+}
+
+// SetThroughput allows setting a custom throughput value
+func (w *BaseWorker) SetThroughput(throughput float64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.throughput = throughput
+}
+
+// notifyListeners notifies all registered listeners of an event
+func (w *BaseWorker) notifyListeners(event interfaces.WorkerEvent) {
+	w.listenersMu.RLock()
+	listeners := make([]interfaces.WorkerListener, len(w.listeners))
+	copy(listeners, w.listeners)
+	w.listenersMu.RUnlock()
+
+	for _, listener := range listeners {
+		// Call appropriate listener method based on event type
+		switch event.Type {
+		case interfaces.WorkerEventStarted:
+			if work, ok := event.Data.(interfaces.WorkPackage); ok {
+				listener.OnWorkStarted(w.id, work)
+			}
+		case interfaces.WorkerEventProgress:
+			if progress, ok := event.Data.(float64); ok {
+				listener.OnWorkProgress(w.id, progress)
+			}
+		case interfaces.WorkerEventCompleted:
+			if result, ok := event.Data.(interfaces.WorkResult); ok {
+				listener.OnWorkCompleted(w.id, result)
+			}
+		case interfaces.WorkerEventFailed:
+			if err, ok := event.Data.(error); ok {
+				listener.OnWorkFailed(w.id, err)
+			}
+		case interfaces.WorkerEventCancelled:
+			listener.OnWorkCancelled(w.id)
+		case interfaces.WorkerEventThroughputUpdated:
+			if throughput, ok := event.Data.(float64); ok {
+				listener.OnThroughputUpdated(w.id, throughput)
+			}
+		case interfaces.WorkerEventCountChanged:
+			// This event type is for informational purposes, no specific listener method
+		}
 	}
 }
 
@@ -187,24 +342,37 @@ func (w *BaseWorker) updateMetrics(success bool, duration time.Duration) {
 	w.metrics.mu.Lock()
 	defer w.metrics.mu.Unlock()
 
-	w.metrics.jobsProcessed++
+	w.metrics.TotalIterations++
 	if success {
-		w.metrics.jobsSucceeded++
+		w.metrics.SuccessfulResults++
+		now := time.Now()
+		w.metrics.LastResultFound = &now
 	} else {
-		w.metrics.jobsFailed++
+		w.metrics.FailedAttempts++
 	}
 
+	// Update internal duration tracking
 	w.metrics.totalDuration += duration
-	if w.metrics.jobsProcessed > 0 {
-		w.metrics.averageDuration = time.Duration(int64(w.metrics.totalDuration) / int64(w.metrics.jobsProcessed))
+
+	// Update throughput calculations
+	if w.metrics.TotalIterations > 0 && duration > 0 {
+		currentThroughput := float64(time.Second) / float64(duration)
+		w.metrics.CurrentThroughput = currentThroughput
+
+		// Update average throughput
+		w.metrics.AverageThroughput = (w.metrics.AverageThroughput*float64(w.metrics.TotalIterations-1) + currentThroughput) / float64(w.metrics.TotalIterations)
+
+		// Update peak throughput
+		if currentThroughput > w.metrics.PeakThroughput {
+			w.metrics.PeakThroughput = currentThroughput
+		}
 	}
-	w.metrics.lastJobTime = time.Now()
 }
 
 // calculateThroughputUnsafe calculates the worker's throughput
 // Must be called with w.metrics.mu held (either RLock or Lock)
 func (w *BaseWorker) calculateThroughputUnsafe() float64 {
-	if w.metrics.jobsProcessed == 0 || w.metrics.totalDuration == 0 {
+	if w.metrics.TotalIterations == 0 || w.metrics.totalDuration == 0 {
 		return 0.0
 	}
 
@@ -214,7 +382,7 @@ func (w *BaseWorker) calculateThroughputUnsafe() float64 {
 		return 0.0
 	}
 
-	return float64(w.metrics.jobsProcessed) / seconds
+	return float64(w.metrics.TotalIterations) / seconds
 }
 
 // Reset resets worker metrics
@@ -222,11 +390,16 @@ func (w *BaseWorker) Reset() {
 	w.metrics.mu.Lock()
 	defer w.metrics.mu.Unlock()
 
-	w.metrics.jobsProcessed = 0
-	w.metrics.jobsSucceeded = 0
-	w.metrics.jobsFailed = 0
+	w.metrics.TotalIterations = 0
+	w.metrics.SuccessfulResults = 0
+	w.metrics.FailedAttempts = 0
+	w.metrics.CurrentThroughput = 0
+	w.metrics.AverageThroughput = 0
+	w.metrics.PeakThroughput = 0
+	w.metrics.Uptime = 0
+	w.metrics.LastResultFound = nil
 	w.metrics.totalDuration = 0
-	w.metrics.averageDuration = 0
+	w.metrics.startTime = time.Now()
 }
 
 // BasicWorkResult provides a basic implementation of WorkResult

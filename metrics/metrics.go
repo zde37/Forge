@@ -6,78 +6,9 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/zde37/forge/interfaces"
 )
-
-// MetricType represents the type of metric
-type MetricType string
-
-const (
-	MetricTypeCounter   MetricType = "counter"
-	MetricTypeGauge     MetricType = "gauge"
-	MetricTypeHistogram MetricType = "histogram"
-	MetricTypeSummary   MetricType = "summary"
-)
-
-// Collector defines the interface for metrics collection
-type Collector interface {
-	// Counter operations
-	IncrementCounter(name string, labels map[string]string)
-	AddCounter(name string, value float64, labels map[string]string)
-	GetCounter(name string, labels map[string]string) float64
-
-	// Gauge operations
-	SetGauge(name string, value float64, labels map[string]string)
-	IncrementGauge(name string, labels map[string]string)
-	DecrementGauge(name string, labels map[string]string)
-	AddGauge(name string, value float64, labels map[string]string)
-	GetGauge(name string, labels map[string]string) float64
-
-	// Histogram operations
-	ObserveHistogram(name string, value float64, labels map[string]string)
-	GetHistogram(name string, labels map[string]string) *HistogramData
-
-	// Summary operations
-	ObserveSummary(name string, value float64, labels map[string]string)
-	GetSummary(name string, labels map[string]string) *SummaryData
-
-	// Timing helpers
-	RecordDuration(name string, duration time.Duration, labels map[string]string)
-	StartTimer(name string, labels map[string]string) func()
-
-	// Metrics retrieval
-	GetAllMetrics() map[string]Metric
-	Reset()
-}
-
-// Metric represents a single metric
-type Metric struct {
-	Name   string
-	Type   MetricType
-	Value  float64
-	Labels map[string]string
-	Data   any
-}
-
-// HistogramData contains histogram statistics
-type HistogramData struct {
-	Count   uint64
-	Sum     float64
-	Min     float64
-	Max     float64
-	Mean    float64
-	Stddev  float64
-	Buckets map[float64]uint64
-}
-
-// SummaryData contains summary statistics
-type SummaryData struct {
-	Count     uint64
-	Sum       float64
-	Min       float64
-	Max       float64
-	Mean      float64
-	Quantiles map[float64]float64 // e.g., 0.5 -> median, 0.95 -> 95th percentile
-}
 
 // BasicCollector implements a basic metrics collector
 type BasicCollector struct {
@@ -174,14 +105,14 @@ func (c *BasicCollector) ObserveHistogram(name string, value float64, labels map
 }
 
 // GetHistogram gets histogram data
-func (c *BasicCollector) GetHistogram(name string, labels map[string]string) *HistogramData {
+func (c *BasicCollector) GetHistogram(name string, labels map[string]string) *interfaces.HistogramData {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	key := makeKey(name, labels)
 	h, exists := c.histograms[key]
 	if !exists {
-		return &HistogramData{}
+		return &interfaces.HistogramData{}
 	}
 
 	return h.getData()
@@ -203,14 +134,14 @@ func (c *BasicCollector) ObserveSummary(name string, value float64, labels map[s
 }
 
 // GetSummary gets summary data
-func (c *BasicCollector) GetSummary(name string, labels map[string]string) *SummaryData {
+func (c *BasicCollector) GetSummary(name string, labels map[string]string) *interfaces.SummaryData {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	key := makeKey(name, labels)
 	s, exists := c.summaries[key]
 	if !exists {
-		return &SummaryData{}
+		return &interfaces.SummaryData{}
 	}
 
 	return s.getData()
@@ -231,44 +162,44 @@ func (c *BasicCollector) StartTimer(name string, labels map[string]string) func(
 }
 
 // GetAllMetrics returns all metrics
-func (c *BasicCollector) GetAllMetrics() map[string]Metric {
+func (c *BasicCollector) GetAllMetrics() map[string]interfaces.Metric {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	metrics := make(map[string]Metric)
+	metrics := make(map[string]interfaces.Metric)
 
 	// Add counters
 	for key, value := range c.counters {
-		metrics[key] = Metric{
+		metrics[key] = interfaces.Metric{
 			Name:  key,
-			Type:  MetricTypeCounter,
+			Type:  interfaces.MetricTypeCounter,
 			Value: value,
 		}
 	}
 
 	// Add gauges
 	for key, value := range c.gauges {
-		metrics[key] = Metric{
+		metrics[key] = interfaces.Metric{
 			Name:  key,
-			Type:  MetricTypeGauge,
+			Type:  interfaces.MetricTypeGauge,
 			Value: value,
 		}
 	}
 
 	// Add histograms
 	for key, h := range c.histograms {
-		metrics[key] = Metric{
+		metrics[key] = interfaces.Metric{
 			Name: key,
-			Type: MetricTypeHistogram,
+			Type: interfaces.MetricTypeHistogram,
 			Data: h.getData(),
 		}
 	}
 
 	// Add summaries
 	for key, s := range c.summaries {
-		metrics[key] = Metric{
+		metrics[key] = interfaces.Metric{
 			Name: key,
-			Type: MetricTypeSummary,
+			Type: interfaces.MetricTypeSummary,
 			Data: s.getData(),
 		}
 	}
@@ -361,7 +292,7 @@ func (h *histogram) observe(value float64) {
 	}
 }
 
-func (h *histogram) getData() *HistogramData {
+func (h *histogram) getData() *interfaces.HistogramData {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -388,7 +319,7 @@ func (h *histogram) getData() *HistogramData {
 		bucketsCopy[k] = v
 	}
 
-	return &HistogramData{
+	return &interfaces.HistogramData{
 		Count:   h.count,
 		Sum:     h.sum,
 		Min:     h.min,
@@ -436,7 +367,7 @@ func (s *summary) observe(value float64) {
 	}
 }
 
-func (s *summary) getData() *SummaryData {
+func (s *summary) getData() *interfaces.SummaryData {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -460,7 +391,7 @@ func (s *summary) getData() *SummaryData {
 		}
 	}
 
-	return &SummaryData{
+	return &interfaces.SummaryData{
 		Count:     s.count,
 		Sum:       s.sum,
 		Min:       s.min,

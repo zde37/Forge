@@ -557,64 +557,76 @@ func (m *MockWorkerListener) EXPECT() *MockWorkerListenerMockRecorder {
 	return m.recorder
 }
 
-// OnWorkCancelled mocks base method.
-func (m *MockWorkerListener) OnWorkCancelled(jobID string) {
+// OnThroughputUpdated mocks base method.
+func (m *MockWorkerListener) OnThroughputUpdated(workerID string, throughput float64) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnWorkCancelled", jobID)
+	m.ctrl.Call(m, "OnThroughputUpdated", workerID, throughput)
+}
+
+// OnThroughputUpdated indicates an expected call of OnThroughputUpdated.
+func (mr *MockWorkerListenerMockRecorder) OnThroughputUpdated(workerID, throughput any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnThroughputUpdated", reflect.TypeOf((*MockWorkerListener)(nil).OnThroughputUpdated), workerID, throughput)
+}
+
+// OnWorkCancelled mocks base method.
+func (m *MockWorkerListener) OnWorkCancelled(workerID string) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "OnWorkCancelled", workerID)
 }
 
 // OnWorkCancelled indicates an expected call of OnWorkCancelled.
-func (mr *MockWorkerListenerMockRecorder) OnWorkCancelled(jobID any) *gomock.Call {
+func (mr *MockWorkerListenerMockRecorder) OnWorkCancelled(workerID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkCancelled", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkCancelled), jobID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkCancelled", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkCancelled), workerID)
 }
 
 // OnWorkCompleted mocks base method.
-func (m *MockWorkerListener) OnWorkCompleted(result interfaces.WorkResult) {
+func (m *MockWorkerListener) OnWorkCompleted(workerID string, result interfaces.WorkResult) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnWorkCompleted", result)
+	m.ctrl.Call(m, "OnWorkCompleted", workerID, result)
 }
 
 // OnWorkCompleted indicates an expected call of OnWorkCompleted.
-func (mr *MockWorkerListenerMockRecorder) OnWorkCompleted(result any) *gomock.Call {
+func (mr *MockWorkerListenerMockRecorder) OnWorkCompleted(workerID, result any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkCompleted", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkCompleted), result)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkCompleted", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkCompleted), workerID, result)
 }
 
 // OnWorkFailed mocks base method.
-func (m *MockWorkerListener) OnWorkFailed(jobID string, err error) {
+func (m *MockWorkerListener) OnWorkFailed(workerID string, err error) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnWorkFailed", jobID, err)
+	m.ctrl.Call(m, "OnWorkFailed", workerID, err)
 }
 
 // OnWorkFailed indicates an expected call of OnWorkFailed.
-func (mr *MockWorkerListenerMockRecorder) OnWorkFailed(jobID, err any) *gomock.Call {
+func (mr *MockWorkerListenerMockRecorder) OnWorkFailed(workerID, err any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkFailed", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkFailed), jobID, err)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkFailed", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkFailed), workerID, err)
 }
 
 // OnWorkProgress mocks base method.
-func (m *MockWorkerListener) OnWorkProgress(jobID string, progress interfaces.WorkProgress) {
+func (m *MockWorkerListener) OnWorkProgress(workerID string, progress float64) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnWorkProgress", jobID, progress)
+	m.ctrl.Call(m, "OnWorkProgress", workerID, progress)
 }
 
 // OnWorkProgress indicates an expected call of OnWorkProgress.
-func (mr *MockWorkerListenerMockRecorder) OnWorkProgress(jobID, progress any) *gomock.Call {
+func (mr *MockWorkerListenerMockRecorder) OnWorkProgress(workerID, progress any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkProgress", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkProgress), jobID, progress)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkProgress", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkProgress), workerID, progress)
 }
 
 // OnWorkStarted mocks base method.
-func (m *MockWorkerListener) OnWorkStarted(jobID string) {
+func (m *MockWorkerListener) OnWorkStarted(workerID string, work interfaces.WorkPackage) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnWorkStarted", jobID)
+	m.ctrl.Call(m, "OnWorkStarted", workerID, work)
 }
 
 // OnWorkStarted indicates an expected call of OnWorkStarted.
-func (mr *MockWorkerListenerMockRecorder) OnWorkStarted(jobID any) *gomock.Call {
+func (mr *MockWorkerListenerMockRecorder) OnWorkStarted(workerID, work any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkStarted", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkStarted), jobID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnWorkStarted", reflect.TypeOf((*MockWorkerListener)(nil).OnWorkStarted), workerID, work)
 }
 
 // MockWorkerPool is a mock of WorkerPool interface.
@@ -655,46 +667,19 @@ func (mr *MockWorkerPoolMockRecorder) AddWorker(worker any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddWorker", reflect.TypeOf((*MockWorkerPool)(nil).AddWorker), worker)
 }
 
-// DistributeWork mocks base method.
-func (m *MockWorkerPool) DistributeWork(work interfaces.WorkPackage) error {
+// GetResult mocks base method.
+func (m *MockWorkerPool) GetResult(ctx context.Context) (interfaces.WorkResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DistributeWork", work)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret := m.ctrl.Call(m, "GetResult", ctx)
+	ret0, _ := ret[0].(interfaces.WorkResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
-// DistributeWork indicates an expected call of DistributeWork.
-func (mr *MockWorkerPoolMockRecorder) DistributeWork(work any) *gomock.Call {
+// GetResult indicates an expected call of GetResult.
+func (mr *MockWorkerPoolMockRecorder) GetResult(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DistributeWork", reflect.TypeOf((*MockWorkerPool)(nil).DistributeWork), work)
-}
-
-// GetPoolMetrics mocks base method.
-func (m *MockWorkerPool) GetPoolMetrics() interfaces.PoolMetrics {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPoolMetrics")
-	ret0, _ := ret[0].(interfaces.PoolMetrics)
-	return ret0
-}
-
-// GetPoolMetrics indicates an expected call of GetPoolMetrics.
-func (mr *MockWorkerPoolMockRecorder) GetPoolMetrics() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPoolMetrics", reflect.TypeOf((*MockWorkerPool)(nil).GetPoolMetrics))
-}
-
-// GetPoolThroughput mocks base method.
-func (m *MockWorkerPool) GetPoolThroughput() float64 {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPoolThroughput")
-	ret0, _ := ret[0].(float64)
-	return ret0
-}
-
-// GetPoolThroughput indicates an expected call of GetPoolThroughput.
-func (mr *MockWorkerPoolMockRecorder) GetPoolThroughput() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPoolThroughput", reflect.TypeOf((*MockWorkerPool)(nil).GetPoolThroughput))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetResult", reflect.TypeOf((*MockWorkerPool)(nil).GetResult), ctx)
 }
 
 // GetWorkers mocks base method.
@@ -711,6 +696,20 @@ func (mr *MockWorkerPoolMockRecorder) GetWorkers() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWorkers", reflect.TypeOf((*MockWorkerPool)(nil).GetWorkers))
 }
 
+// IsRunning mocks base method.
+func (m *MockWorkerPool) IsRunning() bool {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "IsRunning")
+	ret0, _ := ret[0].(bool)
+	return ret0
+}
+
+// IsRunning indicates an expected call of IsRunning.
+func (mr *MockWorkerPoolMockRecorder) IsRunning() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsRunning", reflect.TypeOf((*MockWorkerPool)(nil).IsRunning))
+}
+
 // RemoveWorker mocks base method.
 func (m *MockWorkerPool) RemoveWorker(workerID string) error {
 	m.ctrl.T.Helper()
@@ -725,28 +724,44 @@ func (mr *MockWorkerPoolMockRecorder) RemoveWorker(workerID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveWorker", reflect.TypeOf((*MockWorkerPool)(nil).RemoveWorker), workerID)
 }
 
-// SetStrategy mocks base method.
-func (m *MockWorkerPool) SetStrategy(strategy interfaces.DistributionStrategy) {
+// Start mocks base method.
+func (m *MockWorkerPool) Start(ctx context.Context) error {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetStrategy", strategy)
-}
-
-// SetStrategy indicates an expected call of SetStrategy.
-func (mr *MockWorkerPoolMockRecorder) SetStrategy(strategy any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStrategy", reflect.TypeOf((*MockWorkerPool)(nil).SetStrategy), strategy)
-}
-
-// SubmitResult mocks base method.
-func (m *MockWorkerPool) SubmitResult(workerID string, result interfaces.WorkResult) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SubmitResult", workerID, result)
+	ret := m.ctrl.Call(m, "Start", ctx)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// SubmitResult indicates an expected call of SubmitResult.
-func (mr *MockWorkerPoolMockRecorder) SubmitResult(workerID, result any) *gomock.Call {
+// Start indicates an expected call of Start.
+func (mr *MockWorkerPoolMockRecorder) Start(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SubmitResult", reflect.TypeOf((*MockWorkerPool)(nil).SubmitResult), workerID, result)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Start", reflect.TypeOf((*MockWorkerPool)(nil).Start), ctx)
+}
+
+// Stop mocks base method.
+func (m *MockWorkerPool) Stop(ctx context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Stop", ctx)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Stop indicates an expected call of Stop.
+func (mr *MockWorkerPoolMockRecorder) Stop(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Stop", reflect.TypeOf((*MockWorkerPool)(nil).Stop), ctx)
+}
+
+// Submit mocks base method.
+func (m *MockWorkerPool) Submit(work interfaces.WorkPackage) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Submit", work)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Submit indicates an expected call of Submit.
+func (mr *MockWorkerPoolMockRecorder) Submit(work any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Submit", reflect.TypeOf((*MockWorkerPool)(nil).Submit), work)
 }

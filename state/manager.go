@@ -93,6 +93,11 @@ func (m *Manager) DeleteState(key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	// Check if key exists before deletion
+	if _, exists := m.state[key]; !exists {
+		return fmt.Errorf("state key '%s' not found", key)
+	}
+
 	delete(m.state, key)
 
 	// Remove from storage
@@ -210,6 +215,11 @@ func (m *Manager) DeleteSnapshot(snapshotID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	// Check if snapshot exists before deletion
+	if _, exists := m.snapshots[snapshotID]; !exists {
+		return fmt.Errorf("snapshot '%s' not found", snapshotID)
+	}
+
 	delete(m.snapshots, snapshotID)
 
 	// Remove from storage
@@ -304,9 +314,9 @@ func (m *Manager) AddAfterSnapshotHook(hook func(snapshotID string)) {
 
 // StateTransitionImpl implements the StateTransition interface
 type StateTransitionImpl struct {
-	manager  *Manager
-	changes  map[string]interfaces.StateChange
-	applied  bool
+	manager    *Manager
+	changes    map[string]interfaces.StateChange
+	applied    bool
 	rolledBack bool
 }
 
@@ -324,9 +334,7 @@ func (t *StateTransitionImpl) AddChange(key string, oldValue, newValue any) {
 func (t *StateTransitionImpl) GetChanges() map[string]interfaces.StateChange {
 	// Return a copy
 	changes := make(map[string]interfaces.StateChange)
-	for k, v := range t.changes {
-		changes[k] = v
-	}
+	maps.Copy(changes, t.changes)
 	return changes
 }
 

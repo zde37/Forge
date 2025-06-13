@@ -5,326 +5,345 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/interfaces"
+	"github.com/zde37/forge/mocks"
+	"go.uber.org/mock/gomock"
 )
 
-// TestConsensusInterface verifies the Consensus interface design
+// TestConsensusInterface verifies the Consensus interface can be mocked
 func TestConsensusInterface(t *testing.T) {
-	// This test verifies that the interface can be implemented
-	var _ interfaces.Consensus = (*mockConsensus)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	// Create mock consensus
+	consensus := mocks.NewMockConsensus(ctrl)
+
+	// Test basic consensus operations
+	ctx := context.Background()
+
+	consensus.EXPECT().Start(ctx).Return(nil)
+	consensus.EXPECT().Stop().Return(nil)
+	consensus.EXPECT().GetConsensusType().Return("TestConsensus")
+	consensus.EXPECT().GetDifficulty().Return(uint64(4))
+
+	// Execute the expectations
+	err := consensus.Start(ctx)
+	require.NoError(t, err, "Failed to start consensus")
+
+	err = consensus.Stop()
+	require.NoError(t, err, "Failed to stop consensus")
+
+	consensusType := consensus.GetConsensusType()
+	assert.Equal(t, "TestConsensus", consensusType, "Expected consensus type 'TestConsensus'")
+
+	difficulty := consensus.GetDifficulty()
+	assert.Equal(t, uint64(4), difficulty, "Expected difficulty 4")
 }
 
-// TestBlockInterface verifies the Block interface design
+// TestBlockInterface verifies the Block interface can be mocked
 func TestBlockInterface(t *testing.T) {
-	var _ interfaces.Block = (*mockBlock)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	block := &mockBlock{
-		index:     1,
-		timestamp: time.Now(),
-		prevHash:  "0000",
-		data:      []byte("test data"),
-	}
+	block := mocks.NewMockBlock(ctrl)
+
+	// Set expectations
+	block.EXPECT().GetIndex().Return(uint64(1))
+	block.EXPECT().GetData().Return([]byte("test data"))
+
+	// Test Hashable interface methods (Block now embeds Hashable)
+	expectedHash := []byte("abc123hash")
+	block.EXPECT().ComputeHash().Return(expectedHash, nil)
+	block.EXPECT().GetCachedHash().Return(expectedHash)
+	block.EXPECT().GetHashableBytes().Return([]byte("test block data"), nil)
 
 	// Test basic getters
-	if block.GetIndex() != 1 {
-		t.Errorf("Expected index 1, got %d", block.GetIndex())
-	}
+	assert.Equal(t, uint64(1), block.GetIndex(), "Expected index 1")
 
-	if string(block.GetData()) != "test data" {
-		t.Errorf("Expected 'test data', got %s", string(block.GetData()))
-	}
+	assert.Equal(t, "test data", string(block.GetData()), "Expected 'test data'")
 
-	// Test setters
-	block.SetHash("abc123")
-	if block.GetHash() != "abc123" {
-		t.Errorf("Expected hash 'abc123', got %s", block.GetHash())
-	}
+	// Test hash computation
+	hash, err := block.ComputeHash()
+	assert.NoError(t, err, "ComputeHash failed")
+	assert.Equal(t, string(expectedHash), string(hash), "Expected hash to match")
+
+	// Test GetHashableBytes
+	bytes, err := block.GetHashableBytes()
+	assert.NoError(t, err, "GetHashableBytes failed")
+	assert.Equal(t, "test block data", string(bytes), "Expected 'test block data'")
+
+	// Test GetCachedHash
+	cachedHash := block.GetCachedHash()
+	assert.Equal(t, string(expectedHash), string(cachedHash), "Expected cached hash to match")
 }
 
-// TestHashableInterface verifies the Hashable interface design
+// TestHashableInterface verifies the Hashable interface can be mocked
 func TestHashableInterface(t *testing.T) {
-	var _ interfaces.Hashable = (*mockHashable)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	hashable := &mockHashable{
-		data: []byte("hashable data"),
-	}
+	hashable := mocks.NewMockHashable(ctrl)
+
+	// Set expectations
+	hashable.EXPECT().GetHashableBytes().Return([]byte("hashable data"), nil)
+	hashable.EXPECT().ComputeHash().Return([]byte("computed_hash"), nil)
 
 	bytes, err := hashable.GetHashableBytes()
-	if err != nil {
-		t.Fatalf("GetHashableBytes failed: %v", err)
-	}
+	require.NoError(t, err, "GetHashableBytes failed")
 
-	if string(bytes) != "hashable data" {
-		t.Errorf("Expected 'hashable data', got %s", string(bytes))
-	}
+	assert.Equal(t, "hashable data", string(bytes), "Expected 'hashable data'")
 
 	hash, err := hashable.ComputeHash()
-	if err != nil {
-		t.Fatalf("ComputeHash failed: %v", err)
-	}
+	require.NoError(t, err, "ComputeHash failed")
 
-	if len(hash) == 0 {
-		t.Error("ComputeHash returned empty hash")
-	}
+	assert.NotEmpty(t, hash, "ComputeHash returned empty hash")
 }
 
-// TestValidatorInterface verifies the Validator interface design
+// TestValidatorInterface verifies the Validator interface can be mocked
 func TestValidatorInterface(t *testing.T) {
-	var _ interfaces.Validator = (*mockValidator)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	validator := &mockValidator{
-		name:    "TestValidator",
-		enabled: true,
-	}
+	validator := mocks.NewMockValidator(ctrl)
+	block := mocks.NewMockBlock(ctrl)
 
-	if validator.GetName() != "TestValidator" {
-		t.Errorf("Expected name 'TestValidator', got %s", validator.GetName())
-	}
+	// Set expectations
+	validator.EXPECT().GetName().Return("TestValidator")
+	validator.EXPECT().IsEnabled().Return(true)
+	validator.EXPECT().Validate(gomock.Any(), block).Return(interfaces.ValidationResult{
+		Valid:         true,
+		Score:         100.0,
+		ValidatorName: "TestValidator",
+	})
 
-	if !validator.IsEnabled() {
-		t.Error("Expected validator to be enabled")
-	}
+	assert.Equal(t, "TestValidator", validator.GetName(), "Expected name 'TestValidator'")
+
+	assert.True(t, validator.IsEnabled(), "Expected validator to be enabled")
 
 	ctx := context.Background()
-	block := &mockBlock{}
-
 	result := validator.Validate(ctx, block)
-	if !result.Valid {
-		t.Error("Expected validation to pass")
-	}
+	assert.True(t, result.Valid, "Expected validation to pass")
 }
 
-// TestWorkerInterface verifies the Worker interface design
+// TestWorkerInterface verifies the Worker interface can be mocked
 func TestWorkerInterface(t *testing.T) {
-	var _ interfaces.Worker = (*mockWorker)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	worker := &mockWorker{
-		id:         "worker1",
-		throughput: 1000000, // 1M ops/s
-	}
+	worker := mocks.NewMockWorker(ctrl)
 
-	if worker.GetID() != "worker1" {
-		t.Errorf("Expected ID 'worker1', got %s", worker.GetID())
-	}
+	// Set expectations
+	worker.EXPECT().GetID().Return("worker1").AnyTimes()
+	worker.EXPECT().GetThroughput().Return(1000000.0).AnyTimes()
+	worker.EXPECT().Start(gomock.Any()).Return(nil)
+	worker.EXPECT().IsRunning().Return(true).Times(1)
+	worker.EXPECT().Stop().Return(nil)
+	worker.EXPECT().IsRunning().Return(false).Times(1)
 
-	if worker.GetThroughput() != 1000000 {
-		t.Errorf("Expected throughput 1000000, got %f", worker.GetThroughput())
-	}
+	assert.Equal(t, "worker1", worker.GetID(), "Expected ID 'worker1'")
+
+	assert.Equal(t, 1000000.0, worker.GetThroughput(), "Expected throughput 1000000")
 
 	// Test starting and stopping
 	ctx := context.Background()
-	if err := worker.Start(ctx); err != nil {
-		t.Fatalf("Failed to start worker: %v", err)
-	}
+	err := worker.Start(ctx)
+	require.NoError(t, err, "Failed to start worker")
 
-	if !worker.IsRunning() {
-		t.Error("Expected worker to be running after Start()")
-	}
+	assert.True(t, worker.IsRunning(), "Expected worker to be running after Start()")
 
-	if err := worker.Stop(); err != nil {
-		t.Fatalf("Failed to stop worker: %v", err)
-	}
+	err = worker.Stop()
+	require.NoError(t, err, "Failed to stop worker")
 
-	if worker.IsRunning() {
-		t.Error("Expected worker to be stopped after Stop()")
-	}
+	assert.False(t, worker.IsRunning(), "Expected worker to be stopped after Stop()")
 }
 
-// TestWorkPackageInterface verifies the WorkPackage interface design
+// TestWorkPackageInterface verifies the WorkPackage interface can be mocked
 func TestWorkPackageInterface(t *testing.T) {
-	var _ interfaces.WorkPackage = (*mockWorkPackage)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	work := &mockWorkPackage{
-		jobID:      "job123",
-		difficulty: 4,
-		createdAt:  time.Now(),
-	}
+	work := mocks.NewMockWorkPackage(ctrl)
 
-	if work.GetJobID() != "job123" {
-		t.Errorf("Expected job ID 'job123', got %s", work.GetJobID())
-	}
+	// Set expectations
+	work.EXPECT().GetJobID().Return("job123")
+	work.EXPECT().GetDifficulty().Return(uint64(4))
+	work.EXPECT().GetTimeout().Return(30 * time.Second)
 
-	if work.GetDifficulty() != 4 {
-		t.Errorf("Expected difficulty 4, got %d", work.GetDifficulty())
-	}
+	assert.Equal(t, "job123", work.GetJobID(), "Expected job ID 'job123'")
 
-	if work.GetTimeout() != 30*time.Second {
-		t.Errorf("Expected timeout 30s, got %v", work.GetTimeout())
-	}
+	assert.Equal(t, uint64(4), work.GetDifficulty(), "Expected difficulty 4")
+
+	assert.Equal(t, 30*time.Second, work.GetTimeout(), "Expected timeout 30s")
 }
 
-// TestWorkResultInterface verifies the WorkResult interface design
+// TestWorkResultInterface verifies the WorkResult interface can be mocked
 func TestWorkResultInterface(t *testing.T) {
-	var _ interfaces.WorkResult = (*mockWorkResult)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	result := &mockWorkResult{
-		proof:      []byte("proof_data"),
-		metadata:   map[string]any{"iterations": 1000000},
-		duration:   5 * time.Second,
-		throughput: 200000,
-		timestamp:  time.Now(),
-	}
+	result := mocks.NewMockWorkResult(ctrl)
 
-	if string(result.GetProof()) != "proof_data" {
-		t.Errorf("Expected proof 'proof_data', got %s", string(result.GetProof()))
-	}
+	// Set expectations
+	result.EXPECT().GetProof().Return([]byte("proof_data"))
+	result.EXPECT().GetDuration().Return(5 * time.Second)
+	result.EXPECT().GetThroughput().Return(200000.0)
 
-	if result.GetDuration() != 5*time.Second {
-		t.Errorf("Expected duration 5s, got %v", result.GetDuration())
-	}
+	assert.Equal(t, "proof_data", string(result.GetProof()), "Expected proof 'proof_data'")
 
-	if result.GetThroughput() != 200000 {
-		t.Errorf("Expected throughput 200000, got %f", result.GetThroughput())
-	}
+	assert.Equal(t, 5*time.Second, result.GetDuration(), "Expected duration 5s")
+
+	assert.Equal(t, 200000.0, result.GetThroughput(), "Expected throughput 200000")
 }
 
-// TestValidationPipeline verifies the ValidationPipeline interface design
+// TestValidationPipeline verifies the ValidationPipeline interface can be mocked
 func TestValidationPipeline(t *testing.T) {
-	var _ interfaces.ValidationPipeline = (*mockValidationPipeline)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	pipeline := &mockValidationPipeline{
-		validators: []interfaces.Validator{},
-	}
+	pipeline := mocks.NewMockValidationPipeline(ctrl)
+	validator := mocks.NewMockValidator(ctrl)
+	block := mocks.NewMockBlock(ctrl)
 
-	validator := &mockValidator{name: "TestValidator", enabled: true}
-	if err := pipeline.AddValidator(validator); err != nil {
-		t.Fatalf("Failed to add validator: %v", err)
-	}
+	// Set expectations
+	validator.EXPECT().GetName().Return("TestValidator").AnyTimes()
+	pipeline.EXPECT().AddValidator(validator).Return(nil)
+	pipeline.EXPECT().GetValidators().Return([]interfaces.Validator{validator})
+	pipeline.EXPECT().Execute(gomock.Any(), block).Return(interfaces.ValidationResult{
+		Valid: true,
+		Score: 100.0,
+	})
+
+	err := pipeline.AddValidator(validator)
+	require.NoError(t, err, "Failed to add validator")
 
 	validators := pipeline.GetValidators()
-	if len(validators) != 1 {
-		t.Errorf("Expected 1 validator, got %d", len(validators))
-	}
+	assert.Len(t, validators, 1, "Expected 1 validator")
 
 	ctx := context.Background()
-	block := &mockBlock{}
-
 	result := pipeline.Execute(ctx, block)
-	if !result.Valid {
-		t.Error("Expected pipeline validation to pass")
-	}
+	assert.True(t, result.Valid, "Expected pipeline validation to pass")
 }
 
-// TestWorkerPool verifies the WorkerPool interface design
+// TestWorkerPool verifies the WorkerPool interface can be mocked
 func TestWorkerPool(t *testing.T) {
-	var _ interfaces.WorkerPool = (*mockWorkerPool)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	pool := &mockWorkerPool{
-		workers: []interfaces.Worker{},
-	}
+	pool := mocks.NewMockWorkerPool(ctrl)
+	worker := mocks.NewMockWorker(ctrl)
 
-	worker := &mockWorker{id: "worker1", throughput: 1000000}
-	if err := pool.AddWorker(worker); err != nil {
-		t.Fatalf("Failed to add worker: %v", err)
-	}
+	// Set expectations
+	worker.EXPECT().GetID().Return("worker1").AnyTimes()
+	worker.EXPECT().GetThroughput().Return(1000000.0).AnyTimes()
+
+	pool.EXPECT().AddWorker(worker).Return(nil)
+	pool.EXPECT().GetWorkers().Return([]interfaces.Worker{worker})
+
+	err := pool.AddWorker(worker)
+	require.NoError(t, err, "Failed to add worker")
 
 	workers := pool.GetWorkers()
-	if len(workers) != 1 {
-		t.Errorf("Expected 1 worker, got %d", len(workers))
-	}
-
-	if pool.GetPoolThroughput() != 1000000 {
-		t.Errorf("Expected pool throughput 1000000, got %f", pool.GetPoolThroughput())
-	}
+	assert.Len(t, workers, 1, "Expected 1 worker")
 }
 
 // TestInterfaceComposition verifies that interfaces work well together
 func TestInterfaceComposition(t *testing.T) {
-	// Create a consensus system with all components
-	consensus := &mockConsensus{
-		consensusType: "TestConsensus",
-		difficulty:    uint64(4),
-		validators:    []interfaces.Validator{},
-		workers:       []interfaces.Worker{},
-	}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	// Add a validator
-	validator := &mockValidator{name: "BlockValidator", enabled: true}
-	if err := consensus.RegisterValidator(validator); err != nil {
-		t.Fatalf("Failed to register validator: %v", err)
-	}
+	// Create mocked components
+	consensus := mocks.NewMockConsensus(ctrl)
+	validator := mocks.NewMockValidator(ctrl)
+	worker := mocks.NewMockWorker(ctrl)
+	block := mocks.NewMockBlock(ctrl)
 
-	// Add a worker
-	worker := &mockWorker{id: "worker1", throughput: 1000000}
-	if err := consensus.RegisterWorker(worker); err != nil {
-		t.Fatalf("Failed to register worker: %v", err)
-	}
+	// Set expectations for the composition test
+	validator.EXPECT().GetName().Return("BlockValidator").AnyTimes()
+	worker.EXPECT().GetID().Return("worker1").AnyTimes()
 
-	// Create and validate a block
-	block := &mockBlock{
-		index:     1,
-		timestamp: time.Now(),
-		prevHash:  "0000",
-		data:      []byte("test block"),
-	}
+	consensus.EXPECT().RegisterValidator(validator).Return(nil)
+	consensus.EXPECT().RegisterWorker(worker).Return(nil)
+	consensus.EXPECT().ValidateBlock(block).Return(nil)
+	consensus.EXPECT().GetConsensusType().Return("TestConsensus")
 
-	if err := consensus.ValidateBlock(block); err != nil {
-		t.Fatalf("Block validation failed: %v", err)
-	}
+	// Test the composition
+	err := consensus.RegisterValidator(validator)
+	require.NoError(t, err, "Failed to register validator")
 
-	// Test consensus type
-	if consensus.GetConsensusType() != "TestConsensus" {
-		t.Errorf("Expected consensus type 'TestConsensus', got %s", consensus.GetConsensusType())
-	}
+	err = consensus.RegisterWorker(worker)
+	require.NoError(t, err, "Failed to register worker")
+
+	err = consensus.ValidateBlock(block)
+	require.NoError(t, err, "Block validation failed")
+
+	assert.Equal(t, "TestConsensus", consensus.GetConsensusType(), "Expected consensus type 'TestConsensus'")
 }
 
-// TestHasherInterface verifies the Hasher interface design
+// TestHasherInterface verifies the Hasher interface can be mocked
 func TestHasherInterface(t *testing.T) {
-	var _ interfaces.Hasher = (*mockHasher)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	hasher := &mockHasher{
-		algorithm: "SHA256",
-		hashSize:  32,
-	}
+	hasher := mocks.NewMockHasher(ctrl)
 
-	if hasher.GetAlgorithm() != "SHA256" {
-		t.Errorf("Expected algorithm 'SHA256', got %s", hasher.GetAlgorithm())
-	}
+	// Set expectations
+	hasher.EXPECT().GetAlgorithm().Return("SHA256")
+	hasher.EXPECT().GetHashSize().Return(32)
+	hasher.EXPECT().IsSecure().Return(true)
+	hasher.EXPECT().Hash([]byte("test data")).Return(make([]byte, 32), nil)
 
-	if hasher.GetHashSize() != 32 {
-		t.Errorf("Expected hash size 32, got %d", hasher.GetHashSize())
-	}
+	assert.Equal(t, "SHA256", hasher.GetAlgorithm(), "Expected algorithm 'SHA256'")
 
-	if !hasher.IsSecure() {
-		t.Error("Expected SHA256 to be secure")
-	}
+	assert.Equal(t, 32, hasher.GetHashSize(), "Expected hash size 32")
+
+	assert.True(t, hasher.IsSecure(), "Expected SHA256 to be secure")
 
 	data := []byte("test data")
 	hash, err := hasher.Hash(data)
-	if err != nil {
-		t.Fatalf("Hash failed: %v", err)
-	}
+	require.NoError(t, err, "Hash failed")
 
-	if len(hash) != 32 {
-		t.Errorf("Expected hash length 32, got %d", len(hash))
-	}
+	assert.Len(t, hash, 32, "Expected hash length 32")
 }
 
 // TestWorkerListener verifies the WorkerListener interface design
 func TestWorkerListener(t *testing.T) {
-	var _ interfaces.WorkerListener = (*mockWorkerListener)(nil)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
 
-	listener := &mockWorkerListener{}
+	// Create mock WorkerListener using generated mocks
+	listener := mocks.NewMockWorkerListener(ctrl)
 
-	// Simulate worker events
-	listener.OnWorkStarted("job123")
-	if listener.lastJobStarted != "job123" {
-		t.Errorf("Expected last job started 'job123', got %s", listener.lastJobStarted)
-	}
+	// Create mock WorkPackage and WorkResult for testing
+	mockWorkPackage := mocks.NewMockWorkPackage(ctrl)
+	mockWorkResult := mocks.NewMockWorkResult(ctrl)
 
-	progress := interfaces.WorkProgress{
-		JobID:      "job123",
-		Iterations: 1000,
-		Throughput: 1000000,
-	}
-	listener.OnWorkProgress("job123", progress)
-	if listener.lastIterations != 1000 {
-		t.Errorf("Expected last iterations 1000, got %d", listener.lastIterations)
-	}
+	// Set expectations for the mock
+	mockWorkPackage.EXPECT().GetJobID().Return("job123").AnyTimes()
+	mockWorkResult.EXPECT().GetJobID().Return("job123").AnyTimes()
 
-	result := &mockWorkResult{proof: []byte("proof")}
-	listener.OnWorkCompleted(result)
-	if listener.resultsCompleted != 1 {
-		t.Errorf("Expected results completed 1, got %d", listener.resultsCompleted)
-	}
+	// Test OnWorkStarted
+	listener.EXPECT().OnWorkStarted("worker1", mockWorkPackage).Times(1)
+	listener.OnWorkStarted("worker1", mockWorkPackage)
+
+	// Test OnWorkProgress with float64
+	listener.EXPECT().OnWorkProgress("worker1", 50.5).Times(1)
+	listener.OnWorkProgress("worker1", 50.5)
+
+	// Test OnWorkCompleted with workerID and result
+	listener.EXPECT().OnWorkCompleted("worker1", mockWorkResult).Times(1)
+	listener.OnWorkCompleted("worker1", mockWorkResult)
+
+	// Test OnWorkFailed
+	listener.EXPECT().OnWorkFailed("worker1", gomock.Any()).Times(1)
+	listener.OnWorkFailed("worker1", nil)
+
+	// Test OnWorkCancelled
+	listener.EXPECT().OnWorkCancelled("worker1").Times(1)
+	listener.OnWorkCancelled("worker1")
+
+	// Test the new OnThroughputUpdated method
+	listener.EXPECT().OnThroughputUpdated("worker1", 1000000.0).Times(1)
+	listener.OnThroughputUpdated("worker1", 1000000.0)
 }

@@ -28,9 +28,6 @@ type Validator interface {
 	// GetValidationRules returns the list of rules this validator enforces
 	GetValidationRules() []ValidationRule
 
-	// CanValidateAsync indicates if this validator supports async validation
-	CanValidateAsync() bool
-
 	// GetMetrics returns validation metrics
 	GetMetrics() ValidatorMetrics
 }
@@ -185,4 +182,22 @@ type ValidationPipeline interface {
 
 	// GetMetrics returns pipeline-wide metrics
 	GetMetrics() ValidatorMetrics
+}
+
+// ErrorReporter defines the interface for error reporting
+type ErrorReporter interface {
+	// ReportError reports an error
+	ReportError(err error)
+
+	// ReportErrorWithContext reports an error with additional context
+	ReportErrorWithContext(err error, context map[string]any)
+
+	// GetErrors returns all reported errors
+	GetErrors() []error
+
+	// GetErrorCount returns the number of reported errors
+	GetErrorCount() int
+
+	// Clear clears all reported errors
+	Clear()
 }

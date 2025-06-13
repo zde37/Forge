@@ -5,34 +5,22 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/zde37/forge/mocks"
+	"go.uber.org/mock/gomock"
 )
 
 func TestDefaultRetryConfig(t *testing.T) {
 	config := DefaultRetryConfig()
 
-	if config == nil {
-		t.Fatal("DefaultRetryConfig returned nil")
-	}
-
-	if config.MaxAttempts <= 0 {
-		t.Error("MaxAttempts should be positive")
-	}
-
-	if config.InitialDelay <= 0 {
-		t.Error("InitialDelay should be positive")
-	}
-
-	if config.MaxDelay <= 0 {
-		t.Error("MaxDelay should be positive")
-	}
-
-	if config.BackoffFactor <= 0 {
-		t.Error("BackoffFactor should be positive")
-	}
-
-	if len(config.RetryableErrors) == 0 {
-		t.Error("RetryableErrors should not be empty")
-	}
+	require.NotNil(t, config, "DefaultRetryConfig returned nil")
+	assert.Positive(t, config.MaxAttempts, "MaxAttempts should be positive")
+	assert.Positive(t, config.InitialDelay, "InitialDelay should be positive")
+	assert.Positive(t, config.MaxDelay, "MaxDelay should be positive")
+	assert.Positive(t, config.BackoffFactor, "BackoffFactor should be positive")
+	assert.NotEmpty(t, config.RetryableErrors, "RetryableErrors should not be empty")
 }
 
 func TestRetrySuccess(t *testing.T) {
@@ -46,13 +34,8 @@ func TestRetrySuccess(t *testing.T) {
 	}
 
 	err := Retry(ctx, config, fn)
-	if err != nil {
-		t.Fatalf("Retry failed: %v", err)
-	}
-
-	if attempts != 1 {
-		t.Errorf("Expected 1 attempt, got %d", attempts)
-	}
+	require.NoError(t, err, "Retry failed")
+	assert.Equal(t, 1, attempts, "Expected 1 attempt")
 }
 
 func TestRetryEventualSuccess(t *testing.T) {
@@ -72,13 +55,8 @@ func TestRetryEventualSuccess(t *testing.T) {
 	}
 
 	err := Retry(ctx, config, fn)
-	if err != nil {
-		t.Fatalf("Retry should succeed: %v", err)
-	}
-
-	if attempts != 3 {
-		t.Errorf("Expected 3 attempts, got %d", attempts)
-	}
+	require.NoError(t, err, "Retry should succeed")
+	assert.Equal(t, 3, attempts, "Expected 3 attempts")
 }
 
 func TestRetryMaxAttemptsExceeded(t *testing.T) {
@@ -95,13 +73,8 @@ func TestRetryMaxAttemptsExceeded(t *testing.T) {
 	}
 
 	err := Retry(ctx, config, fn)
-	if err == nil {
-		t.Fatal("Retry should fail after max attempts")
-	}
-
-	if attempts != 3 {
-		t.Errorf("Expected 3 attempts, got %d", attempts)
-	}
+	require.Error(t, err, "Retry should fail after max attempts")
+	assert.Equal(t, 3, attempts, "Expected 3 attempts")
 }
 
 func TestRetryNonRetryableError(t *testing.T) {
@@ -115,13 +88,8 @@ func TestRetryNonRetryableError(t *testing.T) {
 	}
 
 	err := Retry(ctx, config, fn)
-	if err == nil {
-		t.Fatal("Retry should fail immediately for non-retryable error")
-	}
-
-	if attempts != 1 {
-		t.Errorf("Expected 1 attempt for non-retryable error, got %d", attempts)
-	}
+	require.Error(t, err, "Retry should fail immediately for non-retryable error")
+	assert.Equal(t, 1, attempts, "Expected 1 attempt for non-retryable error")
 }
 
 func TestRetryContextCancellation(t *testing.T) {
@@ -144,13 +112,8 @@ func TestRetryContextCancellation(t *testing.T) {
 	}
 
 	err := Retry(ctx, config, fn)
-	if err == nil {
-		t.Fatal("Retry should fail with context cancellation")
-	}
-
-	if err != context.Canceled {
-		t.Errorf("Expected context.Canceled, got %v", err)
-	}
+	require.Error(t, err, "Retry should fail with context cancellation")
+	assert.Equal(t, context.Canceled, err, "Expected context.Canceled")
 }
 
 func TestRetryConfigCalculateDelay(t *testing.T) {
@@ -172,16 +135,12 @@ func TestRetryConfigCalculateDelay(t *testing.T) {
 
 	for _, tt := range tests {
 		delay := config.calculateDelay(tt.attempt)
-		if delay != tt.expect {
-			t.Errorf("Attempt %d: expected delay %v, got %v", tt.attempt, tt.expect, delay)
-		}
+		assert.Equal(t, tt.expect, delay, "Attempt %d delay mismatch", tt.attempt)
 	}
 
 	// Test max delay cap
 	largeDelay := config.calculateDelay(100)
-	if largeDelay > config.MaxDelay {
-		t.Errorf("Delay should not exceed MaxDelay: got %v, max %v", largeDelay, config.MaxDelay)
-	}
+	assert.LessOrEqual(t, largeDelay, config.MaxDelay, "Delay should not exceed MaxDelay")
 }
 
 func TestRetryConfigIsRetryable(t *testing.T) {
@@ -190,33 +149,22 @@ func TestRetryConfigIsRetryable(t *testing.T) {
 	// Test retryable worker error
 	retryableErr := NewWorkerError(ErrCodeWorkerTimeout, "timeout").
 		WithRetryable(true, 1*time.Second)
-	if !config.isRetryable(retryableErr) {
-		t.Error("Should be retryable")
-	}
+	assert.True(t, config.isRetryable(retryableErr), "Should be retryable")
 
 	// Test configured retryable error code
 	networkErr := NewNetworkError(ErrCodeNetworkFailure, "network failed")
-	if !config.isRetryable(networkErr) {
-		t.Error("Network errors should be retryable by default config")
-	}
+	assert.True(t, config.isRetryable(networkErr), "Network errors should be retryable by default config")
 
 	// Test non-retryable error
 	validationErr := NewValidationError(ErrCodeInvalidBlock, "invalid")
-	if config.isRetryable(validationErr) {
-		t.Error("Validation errors should not be retryable")
-	}
+	assert.False(t, config.isRetryable(validationErr), "Validation errors should not be retryable")
 }
 
 func TestNewDefaultErrorReporter(t *testing.T) {
 	reporter := NewDefaultErrorReporter(nil)
 
-	if reporter == nil {
-		t.Fatal("NewDefaultErrorReporter returned nil")
-	}
-
-	if reporter.errors == nil {
-		t.Error("Reporter errors slice is nil")
-	}
+	require.NotNil(t, reporter, "NewDefaultErrorReporter returned nil")
+	assert.NotNil(t, reporter.errors, "Reporter errors slice is nil")
 }
 
 func TestErrorReporterReportError(t *testing.T) {
@@ -225,9 +173,7 @@ func TestErrorReporterReportError(t *testing.T) {
 
 	reporter.ReportError(err)
 
-	if reporter.GetErrorCount() != 1 {
-		t.Errorf("Expected 1 error, got %d", reporter.GetErrorCount())
-	}
+	assert.Equal(t, 1, reporter.GetErrorCount(), "Expected 1 error")
 }
 
 func TestErrorReporterGetErrors(t *testing.T) {
@@ -239,15 +185,11 @@ func TestErrorReporterGetErrors(t *testing.T) {
 	reporter.ReportError(err2)
 
 	errors := reporter.GetErrors()
-	if len(errors) != 2 {
-		t.Errorf("Expected 2 errors, got %d", len(errors))
-	}
+	assert.Len(t, errors, 2, "Expected 2 errors")
 
 	// Ensure it returns a copy
 	errors[0] = NewConsensusError(ErrCodeStorageFailure, "modified")
-	if reporter.GetErrorCount() != 2 {
-		t.Error("Modifying returned errors should not affect reporter")
-	}
+	assert.Equal(t, 2, reporter.GetErrorCount(), "Modifying returned errors should not affect reporter")
 }
 
 func TestErrorReporterClear(t *testing.T) {
@@ -256,9 +198,7 @@ func TestErrorReporterClear(t *testing.T) {
 
 	reporter.Clear()
 
-	if reporter.GetErrorCount() != 0 {
-		t.Errorf("Expected 0 errors after clear, got %d", reporter.GetErrorCount())
-	}
+	assert.Equal(t, 0, reporter.GetErrorCount(), "Expected 0 errors after clear")
 }
 
 func TestRecoverPanic(t *testing.T) {
@@ -266,18 +206,11 @@ func TestRecoverPanic(t *testing.T) {
 		panic("test panic")
 	})
 
-	if err == nil {
-		t.Fatal("RecoverPanic should return error on panic")
-	}
+	require.Error(t, err, "RecoverPanic should return error on panic")
 
 	ce, ok := err.(*ConsensusError)
-	if !ok {
-		t.Fatal("RecoverPanic should return ConsensusError")
-	}
-
-	if !ce.IsCritical() {
-		t.Error("Recovered panic should be critical")
-	}
+	require.True(t, ok, "RecoverPanic should return ConsensusError")
+	assert.True(t, ce.IsCritical(), "Recovered panic should be critical")
 }
 
 func TestRecoverPanicNoError(t *testing.T) {
@@ -285,9 +218,7 @@ func TestRecoverPanicNoError(t *testing.T) {
 		// Normal execution
 	})
 
-	if err != nil {
-		t.Errorf("RecoverPanic should return nil on normal execution, got %v", err)
-	}
+	assert.NoError(t, err, "RecoverPanic should return nil on normal execution")
 }
 
 func TestRecoverPanicWithContext(t *testing.T) {
@@ -301,13 +232,8 @@ func TestRecoverPanicWithContext(t *testing.T) {
 		panic("test panic")
 	}, onPanic)
 
-	if err == nil {
-		t.Fatal("RecoverPanicWithContext should return error on panic")
-	}
-
-	if !customHandlerCalled {
-		t.Error("Custom panic handler should be called")
-	}
+	require.Error(t, err, "RecoverPanicWithContext should return error on panic")
+	assert.True(t, customHandlerCalled, "Custom panic handler should be called")
 }
 
 func TestSafeGo(t *testing.T) {
@@ -326,7 +252,7 @@ func TestSafeGo(t *testing.T) {
 	case <-panicHandled:
 		// Success
 	case <-time.After(1 * time.Second):
-		t.Error("Panic handler not called within timeout")
+		assert.Fail(t, "Panic handler not called within timeout")
 	}
 }
 
@@ -336,21 +262,10 @@ func TestNewGracefulDegradation(t *testing.T) {
 
 	gd := NewGracefulDegradation(primary, fallback)
 
-	if gd == nil {
-		t.Fatal("NewGracefulDegradation returned nil")
-	}
-
-	if gd.primaryFn == nil {
-		t.Error("Primary function is nil")
-	}
-
-	if gd.fallbackFn == nil {
-		t.Error("Fallback function is nil")
-	}
-
-	if gd.retryConfig == nil {
-		t.Error("Retry config is nil")
-	}
+	require.NotNil(t, gd, "NewGracefulDegradation returned nil")
+	assert.NotNil(t, gd.primaryFn, "Primary function is nil")
+	assert.NotNil(t, gd.fallbackFn, "Fallback function is nil")
+	assert.NotNil(t, gd.retryConfig, "Retry config is nil")
 }
 
 func TestGracefulDegradationPrimarySuccess(t *testing.T) {
@@ -363,20 +278,15 @@ func TestGracefulDegradationPrimarySuccess(t *testing.T) {
 	}
 
 	fallback := func() error {
-		t.Error("Fallback should not be called")
+		assert.Fail(t, "Fallback should not be called")
 		return nil
 	}
 
 	gd := NewGracefulDegradation(primary, fallback)
 	err := gd.Execute(ctx)
 
-	if err != nil {
-		t.Fatalf("Execute should succeed: %v", err)
-	}
-
-	if !primaryCalled {
-		t.Error("Primary should be called")
-	}
+	require.NoError(t, err, "Execute should succeed")
+	assert.True(t, primaryCalled, "Primary should be called")
 }
 
 func TestGracefulDegradationFallback(t *testing.T) {
@@ -399,29 +309,16 @@ func TestGracefulDegradationFallback(t *testing.T) {
 	gd := NewGracefulDegradation(primary, fallback).WithRetryConfig(config)
 	err := gd.Execute(ctx)
 
-	if err == nil {
-		t.Error("Execute should return wrapped error even with successful fallback")
-	}
-
-	if !fallbackCalled {
-		t.Error("Fallback should be called")
-	}
+	assert.Error(t, err, "Execute should return wrapped error even with successful fallback")
+	assert.True(t, fallbackCalled, "Fallback should be called")
 }
 
 func TestNewCircuitBreaker(t *testing.T) {
 	cb := NewCircuitBreaker(3, 1*time.Second)
 
-	if cb == nil {
-		t.Fatal("NewCircuitBreaker returned nil")
-	}
-
-	if cb.state != StateClosed {
-		t.Errorf("Initial state should be closed, got %s", cb.state)
-	}
-
-	if cb.maxFailures != 3 {
-		t.Errorf("Expected max failures 3, got %d", cb.maxFailures)
-	}
+	require.NotNil(t, cb, "NewCircuitBreaker returned nil")
+	assert.Equal(t, StateClosed, cb.state, "Initial state should be closed")
+	assert.Equal(t, 3, cb.maxFailures, "Expected max failures 3")
 }
 
 func TestCircuitBreakerSuccess(t *testing.T) {
@@ -431,13 +328,8 @@ func TestCircuitBreakerSuccess(t *testing.T) {
 		return nil
 	})
 
-	if err != nil {
-		t.Errorf("Execute should succeed: %v", err)
-	}
-
-	if cb.GetState() != StateClosed {
-		t.Errorf("Circuit should remain closed, got %s", cb.GetState())
-	}
+	assert.NoError(t, err, "Execute should succeed")
+	assert.Equal(t, StateClosed, cb.GetState(), "Circuit should remain closed")
 }
 
 func TestCircuitBreakerOpens(t *testing.T) {
@@ -445,24 +337,21 @@ func TestCircuitBreakerOpens(t *testing.T) {
 
 	// Cause failures to open circuit
 	for i := 0; i < 3; i++ {
-		cb.Execute(func() error {
+		err := cb.Execute(func() error {
 			return errors.New("failure")
 		})
+		require.Error(t, err)
 	}
 
-	if cb.GetState() != StateOpen {
-		t.Errorf("Circuit should be open after max failures, got %s", cb.GetState())
-	}
+	assert.Equal(t, StateOpen, cb.GetState(), "Circuit should be open after max failures")
 
 	// Subsequent calls should fail immediately
 	err := cb.Execute(func() error {
-		t.Error("Function should not be called when circuit is open")
+		assert.Fail(t, "Function should not be called when circuit is open")
 		return nil
 	})
 
-	if err == nil {
-		t.Error("Execute should fail when circuit is open")
-	}
+	assert.Error(t, err, "Execute should fail when circuit is open")
 }
 
 func TestCircuitBreakerHalfOpen(t *testing.T) {
@@ -470,28 +359,26 @@ func TestCircuitBreakerHalfOpen(t *testing.T) {
 
 	// Open the circuit
 	for i := 0; i < 2; i++ {
-		cb.Execute(func() error {
+		err := cb.Execute(func() error {
 			return errors.New("failure")
 		})
+		require.Error(t, err)
 	}
 
-	if cb.GetState() != StateOpen {
-		t.Error("Circuit should be open")
-	}
+	assert.Equal(t, StateOpen, cb.GetState(), "Circuit should be open")
 
 	// Wait for reset timeout
 	time.Sleep(60 * time.Millisecond)
 
 	// Next call should transition to half-open
-	cb.Execute(func() error {
+	err := cb.Execute(func() error {
 		// Function will be called in half-open state
 		return nil
 	})
+	require.NoError(t, err)
 
 	// After successful calls, should close
-	if cb.GetState() == StateOpen {
-		t.Error("Circuit should not remain open after successful half-open calls")
-	}
+	assert.NotEqual(t, StateOpen, cb.GetState(), "Circuit should not remain open after successful half-open calls")
 }
 
 func TestCircuitBreakerHalfOpenToOpen(t *testing.T) {
@@ -499,73 +386,53 @@ func TestCircuitBreakerHalfOpenToOpen(t *testing.T) {
 
 	// Open the circuit
 	for i := 0; i < 2; i++ {
-		cb.Execute(func() error {
+		err := cb.Execute(func() error {
 			return errors.New("failure")
 		})
+		require.Error(t, err)
 	}
 
 	// Wait for reset timeout
 	time.Sleep(60 * time.Millisecond)
 
 	// Fail in half-open state
-	cb.Execute(func() error {
+	err := cb.Execute(func() error {
 		return errors.New("still failing")
 	})
+	require.Error(t, err)
 
-	if cb.GetState() != StateOpen {
-		t.Errorf("Circuit should be open after failing in half-open, got %s", cb.GetState())
-	}
+	assert.Equal(t, StateOpen, cb.GetState(), "Circuit should be open after failing in half-open")
 }
 
 func TestCircuitStates(t *testing.T) {
 	states := []CircuitState{StateClosed, StateOpen, StateHalfOpen}
 
 	for _, state := range states {
-		if state == "" {
-			t.Error("Circuit state should not be empty")
-		}
+		assert.NotEmpty(t, state, "Circuit state should not be empty")
 	}
 }
 
-// Mock logger for testing
-type mockLogger struct {
-	errorCalls int
-	warnCalls  int
-	infoCalls  int
-}
-
-func (l *mockLogger) Error(msg string, args ...any) {
-	l.errorCalls++
-}
-
-func (l *mockLogger) Warn(msg string, args ...any) {
-	l.warnCalls++
-}
-
-func (l *mockLogger) Info(msg string, args ...any) {
-	l.infoCalls++
-}
-
 func TestErrorReporterWithLogger(t *testing.T) {
-	logger := &mockLogger{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	logger := mocks.NewMockLogger(ctrl)
 	reporter := NewDefaultErrorReporter(logger)
 
 	// Report critical error
 	criticalErr := NewConsensusError(ErrCodeConsensusFailure, "critical").
 		WithSeverity(SeverityCritical)
-	reporter.ReportError(criticalErr)
 
-	if logger.errorCalls != 1 {
-		t.Errorf("Expected 1 error call, got %d", logger.errorCalls)
-	}
+	// Expect Error to be called once for critical error
+	logger.EXPECT().Error(gomock.Any(), gomock.Any()).Times(1)
+	reporter.ReportError(criticalErr)
 
 	// Report normal error
 	normalErr := NewConsensusError(ErrCodeValidationFailed, "normal")
-	reporter.ReportError(normalErr)
 
-	if logger.warnCalls != 1 {
-		t.Errorf("Expected 1 warn call, got %d", logger.warnCalls)
-	}
+	// Expect Warn to be called once for normal error
+	logger.EXPECT().Warn(gomock.Any(), gomock.Any()).Times(1)
+	reporter.ReportError(normalErr)
 }
 
 func TestErrorReporterWithContext(t *testing.T) {
@@ -579,11 +446,6 @@ func TestErrorReporterWithContext(t *testing.T) {
 
 	reporter.ReportErrorWithContext(err, context)
 
-	if err.Context["height"] != 100 {
-		t.Error("Context not added to error")
-	}
-
-	if err.Context["hash"] != "abc123" {
-		t.Error("Context not added to error")
-	}
+	assert.Equal(t, 100, err.Context["height"], "Context not added to error")
+	assert.Equal(t, "abc123", err.Context["hash"], "Context not added to error")
 }

@@ -2,8 +2,10 @@ package hash
 
 import (
 	"bytes"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewHasher(t *testing.T) {
@@ -21,107 +23,77 @@ func TestNewHasher(t *testing.T) {
 	for _, algo := range algorithms {
 		t.Run(string(algo), func(t *testing.T) {
 			hasher, err := NewHasher(algo)
-			if err != nil {
-				t.Fatalf("NewHasher(%s) failed: %v", algo, err)
-			}
+			require.NoError(t, err, "NewHasher(%s) failed", algo)
+			require.NotNil(t, hasher, "NewHasher returned nil")
 
-			if hasher == nil {
-				t.Fatal("NewHasher returned nil")
-			}
-
-			if hasher.GetAlgorithm() != string(algo) {
-				t.Errorf("Expected algorithm %s, got %s", algo, hasher.GetAlgorithm())
-			}
-
-			if hasher.GetHashSize() == 0 {
-				t.Error("Hash size should not be zero")
-			}
-
-			if !hasher.IsSecure() {
-				t.Error("All supported algorithms should be secure")
-			}
+			assert.Equal(t, string(algo), hasher.GetAlgorithm(), "Algorithm mismatch")
+			assert.NotZero(t, hasher.GetHashSize(), "Hash size should not be zero")
+			assert.True(t, hasher.IsSecure(), "All supported algorithms should be secure")
 		})
 	}
 }
 
 func TestNewHasherInvalidAlgorithm(t *testing.T) {
 	_, err := NewHasher("INVALID")
-	if err == nil {
-		t.Error("Expected error for invalid algorithm")
-	}
-
-	if !strings.Contains(err.Error(), "unsupported") {
-		t.Errorf("Expected 'unsupported' in error, got: %v", err)
-	}
+	assert.Error(t, err, "Expected error for invalid algorithm")
+	assert.Contains(t, err.Error(), "unsupported", "Error message should contain 'unsupported'")
 }
 
 func TestHashSHA256(t *testing.T) {
 	hasher, err := NewHasher(AlgorithmSHA256)
-	if err != nil {
-		t.Fatalf("NewHasher failed: %v", err)
-	}
+	require.NoError(t, err, "NewHasher failed")
 
 	data := []byte("Hello, World!")
 	hash, err := hasher.Hash(data)
-	if err != nil {
-		t.Fatalf("Hash failed: %v", err)
-	}
+	require.NoError(t, err, "Hash failed")
 
-	if len(hash) != 32 {
-		t.Errorf("Expected SHA-256 hash to be 32 bytes, got %d", len(hash))
-	}
-
-	if len(hash) == 0 {
-		t.Error("Hash should not be empty")
-	}
+	assert.Len(t, hash, 32, "Expected SHA-256 hash to be 32 bytes")
+	assert.NotEmpty(t, hash, "Hash should not be empty")
 }
 
 func TestHashDeterministic(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 	data := []byte("test data")
 
-	hash1, _ := hasher.Hash(data)
-	hash2, _ := hasher.Hash(data)
+	hash1, err := hasher.Hash(data)
+	require.NoError(t, err)
+	hash2, err := hasher.Hash(data)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash1, hash2) {
-		t.Error("Hash should be deterministic - same input should produce same output")
-	}
+	assert.Equal(t, hash1, hash2, "Hash should be deterministic - same input should produce same output")
 }
 
 func TestHashDifferentInputs(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 
-	hash1, _ := hasher.Hash([]byte("data1"))
-	hash2, _ := hasher.Hash([]byte("data2"))
+	hash1, err := hasher.Hash([]byte("data1"))
+	require.NoError(t, err)
+	hash2, err := hasher.Hash([]byte("data2"))
+	require.NoError(t, err)
 
-	if bytes.Equal(hash1, hash2) {
-		t.Error("Different inputs should produce different hashes")
-	}
+	assert.NotEqual(t, hash1, hash2, "Different inputs should produce different hashes")
 }
 
 func TestHashMultiple(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 
 	data1 := []byte("Hello")
 	data2 := []byte(", ")
 	data3 := []byte("World!")
 
 	hash, err := hasher.HashMultiple(data1, data2, data3)
-	if err != nil {
-		t.Fatalf("HashMultiple failed: %v", err)
-	}
-
-	if len(hash) == 0 {
-		t.Error("Hash should not be empty")
-	}
+	require.NoError(t, err, "HashMultiple failed")
+	assert.NotEmpty(t, hash, "Hash should not be empty")
 
 	// Verify it's the same as concatenating and hashing
 	combined := append(append(data1, data2...), data3...)
-	expectedHash, _ := hasher.Hash(combined)
+	expectedHash, err := hasher.Hash(combined)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash, expectedHash) {
-		t.Error("HashMultiple should produce same result as hashing concatenated data")
-	}
+	assert.Equal(t, expectedHash, hash, "HashMultiple should produce same result as hashing concatenated data")
 }
 
 func TestGetHashSize(t *testing.T) {
@@ -141,223 +113,158 @@ func TestGetHashSize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(string(tt.algorithm), func(t *testing.T) {
-			hasher, _ := NewHasher(tt.algorithm)
+			hasher, err := NewHasher(tt.algorithm)
+			require.NoError(t, err)
 			size := hasher.GetHashSize()
 
-			if size != tt.expectedSize {
-				t.Errorf("Expected hash size %d, got %d", tt.expectedSize, size)
-			}
+			assert.Equal(t, tt.expectedSize, size, "Hash size mismatch")
 
 			// Verify actual hash matches size
-			hash, _ := hasher.Hash([]byte("test"))
-			if len(hash) != size {
-				t.Errorf("Actual hash size %d doesn't match GetHashSize() %d", len(hash), size)
-			}
+			hash, err := hasher.Hash([]byte("test"))
+			require.NoError(t, err)
+			assert.Len(t, hash, size, "Actual hash size doesn't match GetHashSize()")
 		})
 	}
 }
 
 func TestReset(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 
 	data := []byte("test data")
-	hash1, _ := hasher.Hash(data)
+	hash1, err := hasher.Hash(data)
+	require.NoError(t, err)
 
 	hasher.Reset()
 
-	hash2, _ := hasher.Hash(data)
+	hash2, err := hasher.Hash(data)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash1, hash2) {
-		t.Error("Reset should allow same hash to be computed again")
-	}
+	assert.Equal(t, hash1, hash2, "Reset should allow same hash to be computed again")
 }
 
 func TestClone(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 	cloned := hasher.Clone()
 
-	if cloned == nil {
-		t.Fatal("Clone returned nil")
-	}
-
-	if cloned.GetAlgorithm() != hasher.GetAlgorithm() {
-		t.Error("Cloned hasher should have same algorithm")
-	}
-
-	if cloned.GetHashSize() != hasher.GetHashSize() {
-		t.Error("Cloned hasher should have same hash size")
-	}
+	require.NotNil(t, cloned, "Clone returned nil")
+	assert.Equal(t, hasher.GetAlgorithm(), cloned.GetAlgorithm(), "Cloned hasher should have same algorithm")
+	assert.Equal(t, hasher.GetHashSize(), cloned.GetHashSize(), "Cloned hasher should have same hash size")
 
 	// Verify both produce same hash
 	data := []byte("test data")
-	hash1, _ := hasher.Hash(data)
-	hash2, _ := cloned.Hash(data)
+	hash1, err := hasher.Hash(data)
+	require.NoError(t, err)
+	hash2, err := cloned.Hash(data)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash1, hash2) {
-		t.Error("Cloned hasher should produce same hash")
-	}
+	assert.Equal(t, hash1, hash2, "Cloned hasher should produce same hash")
 }
 
 func TestNewFactory(t *testing.T) {
 	factory := NewFactory()
 
-	if factory == nil {
-		t.Fatal("NewFactory returned nil")
-	}
+	require.NotNil(t, factory, "NewFactory returned nil")
 }
 
 func TestFactoryCreateHasher(t *testing.T) {
 	factory := NewFactory()
 
 	hasher, err := factory.CreateHasher(AlgorithmSHA256)
-	if err != nil {
-		t.Fatalf("CreateHasher failed: %v", err)
-	}
-
-	if hasher == nil {
-		t.Fatal("CreateHasher returned nil")
-	}
-
-	if hasher.GetAlgorithm() != string(AlgorithmSHA256) {
-		t.Error("CreateHasher returned hasher with wrong algorithm")
-	}
+	require.NoError(t, err, "CreateHasher failed")
+	require.NotNil(t, hasher, "CreateHasher returned nil")
+	assert.Equal(t, string(AlgorithmSHA256), hasher.GetAlgorithm(), "CreateHasher returned hasher with wrong algorithm")
 }
 
 func TestFactoryCreateSHA256(t *testing.T) {
 	factory := NewFactory()
-	hasher := factory.CreateSHA256()
+	hasher, err := factory.CreateSHA256()
 
-	if hasher == nil {
-		t.Fatal("CreateSHA256 returned nil")
-	}
-
-	if hasher.GetAlgorithm() != string(AlgorithmSHA256) {
-		t.Error("CreateSHA256 should return SHA-256 hasher")
-	}
-
-	if hasher.GetHashSize() != 32 {
-		t.Error("CreateSHA256 should return hasher with 32-byte hash")
-	}
+	require.NoError(t, err, "CreateSHA256 should not return error")
+	require.NotNil(t, hasher, "CreateSHA256 should return non-nil hasher")
+	assert.Equal(t, string(AlgorithmSHA256), hasher.GetAlgorithm(), "CreateSHA256 should return SHA-256 hasher")
+	assert.Equal(t, 32, hasher.GetHashSize(), "CreateSHA256 should return hasher with 32-byte hash")
 }
 
 func TestFactoryCreateSHA3(t *testing.T) {
 	factory := NewFactory()
-	hasher := factory.CreateSHA3()
+	hasher, err := factory.CreateSHA3()
 
-	if hasher == nil {
-		t.Fatal("CreateSHA3 returned nil")
-	}
-
-	if hasher.GetAlgorithm() != string(AlgorithmSHA3_256) {
-		t.Error("CreateSHA3 should return SHA3-256 hasher")
-	}
-
-	if hasher.GetHashSize() != 32 {
-		t.Error("CreateSHA3 should return hasher with 32-byte hash")
-	}
+	require.NoError(t, err, "CreateSHA3 should not return error")
+	require.NotNil(t, hasher, "CreateSHA3 should return non-nil hasher")
+	assert.Equal(t, string(AlgorithmSHA3_256), hasher.GetAlgorithm(), "CreateSHA3 should return SHA3-256 hasher")
+	assert.Equal(t, 32, hasher.GetHashSize(), "CreateSHA3 should return hasher with 32-byte hash")
 }
 
 func TestFactoryCreateBlake2b(t *testing.T) {
 	factory := NewFactory()
-	hasher := factory.CreateBlake2b()
+	hasher, err := factory.CreateBlake2b()
 
-	if hasher == nil {
-		t.Fatal("CreateBlake2b returned nil")
-	}
-
-	if hasher.GetAlgorithm() != string(AlgorithmBlake2b256) {
-		t.Error("CreateBlake2b should return Blake2b-256 hasher")
-	}
-
-	if hasher.GetHashSize() != 32 {
-		t.Error("CreateBlake2b should return hasher with 32-byte hash")
-	}
+	require.NoError(t, err, "CreateBlake2b should not return error")
+	require.NotNil(t, hasher, "CreateBlake2b should return non-nil hasher")
+	assert.Equal(t, string(AlgorithmBlake2b256), hasher.GetAlgorithm(), "CreateBlake2b should return Blake2b-256 hasher")
+	assert.Equal(t, 32, hasher.GetHashSize(), "CreateBlake2b should return hasher with 32-byte hash")
 }
 
 func TestFactoryCreateKeccak256(t *testing.T) {
 	factory := NewFactory()
-	hasher := factory.CreateKeccak256()
+	hasher, err := factory.CreateKeccak256()
 
-	if hasher == nil {
-		t.Fatal("CreateKeccak256 returned nil")
-	}
-
-	if hasher.GetAlgorithm() != string(AlgorithmKeccak256) {
-		t.Error("CreateKeccak256 should return Keccak-256 hasher")
-	}
-
-	if hasher.GetHashSize() != 32 {
-		t.Error("CreateKeccak256 should return hasher with 32-byte hash")
-	}
+	require.NoError(t, err, "CreateKeccak256 should not return error")
+	require.NotNil(t, hasher, "CreateKeccak256 should return non-nil hasher")
+	assert.Equal(t, string(AlgorithmKeccak256), hasher.GetAlgorithm(), "CreateKeccak256 should return Keccak-256 hasher")
+	assert.Equal(t, 32, hasher.GetHashSize(), "CreateKeccak256 should return hasher with 32-byte hash")
 }
 
 func TestDoubleHash(t *testing.T) {
 	data := []byte("test data")
 
 	hash, err := DoubleHash(AlgorithmSHA256, data)
-	if err != nil {
-		t.Fatalf("DoubleHash failed: %v", err)
-	}
-
-	if len(hash) == 0 {
-		t.Error("Double hash should not be empty")
-	}
+	require.NoError(t, err, "DoubleHash failed")
+	assert.NotEmpty(t, hash, "Double hash should not be empty")
 
 	// Verify it's actually a double hash
-	hasher, _ := NewHasher(AlgorithmSHA256)
-	firstHash, _ := hasher.Hash(data)
-	secondHash, _ := hasher.Hash(firstHash)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
+	firstHash, err := hasher.Hash(data)
+	require.NoError(t, err)
+	secondHash, err := hasher.Hash(firstHash)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash, secondHash) {
-		t.Error("DoubleHash should hash twice")
-	}
+	assert.Equal(t, secondHash, hash, "DoubleHash should hash twice")
 }
 
 func TestQuickHash(t *testing.T) {
 	data := []byte("test data")
 
 	hash, err := QuickHash(AlgorithmSHA256, data)
-	if err != nil {
-		t.Fatalf("QuickHash failed: %v", err)
-	}
-
-	if len(hash) == 0 {
-		t.Error("Quick hash should not be empty")
-	}
+	require.NoError(t, err, "QuickHash failed")
+	assert.NotEmpty(t, hash, "Quick hash should not be empty")
 
 	// Verify it produces same result as NewHasher + Hash
-	hasher, _ := NewHasher(AlgorithmSHA256)
-	expectedHash, _ := hasher.Hash(data)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
+	expectedHash, err := hasher.Hash(data)
+	require.NoError(t, err)
 
-	if !bytes.Equal(hash, expectedHash) {
-		t.Error("QuickHash should produce same result as regular Hash")
-	}
+	assert.Equal(t, expectedHash, hash, "QuickHash should produce same result as regular Hash")
 }
 
 func TestHashWithSHA256(t *testing.T) {
 	data := []byte("test data")
 	hash := HashWithSHA256(data)
 
-	if len(hash) != 32 {
-		t.Errorf("Expected 32-byte hash, got %d", len(hash))
-	}
-
-	if len(hash) == 0 {
-		t.Error("Hash should not be empty")
-	}
+	assert.Len(t, hash, 32, "Expected 32-byte hash")
+	assert.NotEmpty(t, hash, "Hash should not be empty")
 }
 
 func TestHashWithSHA512(t *testing.T) {
 	data := []byte("test data")
 	hash := HashWithSHA512(data)
 
-	if len(hash) != 64 {
-		t.Errorf("Expected 64-byte hash, got %d", len(hash))
-	}
-
-	if len(hash) == 0 {
-		t.Error("Hash should not be empty")
-	}
+	assert.Len(t, hash, 64, "Expected 64-byte hash")
+	assert.NotEmpty(t, hash, "Hash should not be empty")
 }
 
 func TestCompareHash(t *testing.T) {
@@ -365,13 +272,8 @@ func TestCompareHash(t *testing.T) {
 	hash2 := []byte{0x01, 0x02, 0x03}
 	hash3 := []byte{0x04, 0x05, 0x06}
 
-	if !CompareHash(hash1, hash2) {
-		t.Error("Equal hashes should compare as true")
-	}
-
-	if CompareHash(hash1, hash3) {
-		t.Error("Different hashes should compare as false")
-	}
+	assert.True(t, CompareHash(hash1, hash2), "Equal hashes should compare as true")
+	assert.False(t, CompareHash(hash1, hash3), "Different hashes should compare as false")
 }
 
 func TestIsValidHash(t *testing.T) {
@@ -379,28 +281,20 @@ func TestIsValidHash(t *testing.T) {
 	hashValue := []byte{0x00, 0x01, 0x02}
 	target := []byte{0x00, 0x02, 0x00}
 
-	if !IsValidHash(hashValue, target) {
-		t.Error("Hash less than target should be valid")
-	}
+	assert.True(t, IsValidHash(hashValue, target), "Hash less than target should be valid")
 
 	// Hash equal to target - valid
 	hashValue2 := []byte{0x00, 0x02, 0x00}
-	if !IsValidHash(hashValue2, target) {
-		t.Error("Hash equal to target should be valid")
-	}
+	assert.True(t, IsValidHash(hashValue2, target), "Hash equal to target should be valid")
 
 	// Hash greater than target - invalid
 	hashValue3 := []byte{0x00, 0x03, 0x00}
-	if IsValidHash(hashValue3, target) {
-		t.Error("Hash greater than target should be invalid")
-	}
+	assert.False(t, IsValidHash(hashValue3, target), "Hash greater than target should be invalid")
 
 	// Different lengths - invalid
 	hashValue4 := []byte{0x00, 0x01}
 	target2 := []byte{0x00, 0x02, 0x00}
-	if IsValidHash(hashValue4, target2) {
-		t.Error("Hash with different length should be invalid")
-	}
+	assert.False(t, IsValidHash(hashValue4, target2), "Hash with different length should be invalid")
 }
 
 func TestCalculateTarget(t *testing.T) {
@@ -408,33 +302,22 @@ func TestCalculateTarget(t *testing.T) {
 
 	// Difficulty 0 should give maximum target (all 0xFF)
 	target0 := CalculateTarget(0, hashSize)
-	if len(target0) != hashSize {
-		t.Errorf("Expected target size %d, got %d", hashSize, len(target0))
-	}
+	assert.Len(t, target0, hashSize, "Expected target size %d", hashSize)
 
 	for _, b := range target0 {
-		if b != 0xFF {
-			t.Error("Difficulty 0 should produce all 0xFF target")
-			break
-		}
+		assert.Equal(t, byte(0xFF), b, "Difficulty 0 should produce all 0xFF target")
 	}
 
 	// Higher difficulty should give lower target
 	target8 := CalculateTarget(8, hashSize)
-	if len(target8) != hashSize {
-		t.Errorf("Expected target size %d, got %d", hashSize, len(target8))
-	}
+	assert.Len(t, target8, hashSize, "Expected target size %d", hashSize)
 
 	// First byte should be 0 for difficulty 8
-	if target8[0] != 0x00 {
-		t.Error("Difficulty 8 should have at least one leading zero byte")
-	}
+	assert.Equal(t, byte(0x00), target8[0], "Difficulty 8 should have at least one leading zero byte")
 
 	// Target with higher difficulty should be less than lower difficulty
 	target16 := CalculateTarget(16, hashSize)
-	if bytes.Compare(target16, target8) >= 0 {
-		t.Error("Higher difficulty should produce lower target")
-	}
+	assert.Less(t, bytes.Compare(target16, target8), 0, "Higher difficulty should produce lower target")
 }
 
 func TestCountLeadingZeros(t *testing.T) {
@@ -473,9 +356,7 @@ func TestCountLeadingZeros(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			zeros := CountLeadingZeros(tt.hash)
-			if zeros != tt.expectedZeros {
-				t.Errorf("Expected %d leading zeros, got %d", tt.expectedZeros, zeros)
-			}
+			assert.Equal(t, tt.expectedZeros, zeros, "Leading zeros count mismatch")
 		})
 	}
 }
@@ -484,42 +365,30 @@ func TestGetDifficultyFromHash(t *testing.T) {
 	// Hash with 8 leading zero bits
 	hash1 := []byte{0x00, 0xFF, 0xFF}
 	difficulty1 := GetDifficultyFromHash(hash1)
-	if difficulty1 != 8 {
-		t.Errorf("Expected difficulty 8, got %d", difficulty1)
-	}
+	assert.Equal(t, uint64(8), difficulty1, "Expected difficulty 8")
 
 	// Hash with 16 leading zero bits
 	hash2 := []byte{0x00, 0x00, 0xFF}
 	difficulty2 := GetDifficultyFromHash(hash2)
-	if difficulty2 != 16 {
-		t.Errorf("Expected difficulty 16, got %d", difficulty2)
-	}
+	assert.Equal(t, uint64(16), difficulty2, "Expected difficulty 16")
 
 	// Hash with no leading zeros
 	hash3 := []byte{0xFF, 0xFF, 0xFF}
 	difficulty3 := GetDifficultyFromHash(hash3)
-	if difficulty3 != 0 {
-		t.Errorf("Expected difficulty 0, got %d", difficulty3)
-	}
+	assert.Equal(t, uint64(0), difficulty3, "Expected difficulty 0")
 }
 
 func TestMeetsTargetDifficulty(t *testing.T) {
 	// Hash with 8 leading zeros meets difficulty 8
 	hash1 := []byte{0x00, 0xFF, 0xFF}
-	if !MeetsTargetDifficulty(hash1, 8) {
-		t.Error("Hash should meet difficulty 8")
-	}
+	assert.True(t, MeetsTargetDifficulty(hash1, 8), "Hash should meet difficulty 8")
 
 	// Hash with 8 leading zeros doesn't meet difficulty 16
-	if MeetsTargetDifficulty(hash1, 16) {
-		t.Error("Hash should not meet difficulty 16")
-	}
+	assert.False(t, MeetsTargetDifficulty(hash1, 16), "Hash should not meet difficulty 16")
 
 	// Hash with 16 leading zeros meets difficulty 8
 	hash2 := []byte{0x00, 0x00, 0xFF}
-	if !MeetsTargetDifficulty(hash2, 8) {
-		t.Error("Hash should meet lower difficulty")
-	}
+	assert.True(t, MeetsTargetDifficulty(hash2, 8), "Hash should meet lower difficulty")
 }
 
 func TestHashToHex(t *testing.T) {
@@ -527,29 +396,21 @@ func TestHashToHex(t *testing.T) {
 	hex := HashToHex(hash)
 
 	expected := "0123abcd"
-	if hex != expected {
-		t.Errorf("Expected hex '%s', got '%s'", expected, hex)
-	}
+	assert.Equal(t, expected, hex, "Hex string mismatch")
 }
 
 func TestHexToHash(t *testing.T) {
 	hex := "0123abcd"
 	hash, err := HexToHash(hex)
-	if err != nil {
-		t.Fatalf("HexToHash failed: %v", err)
-	}
+	require.NoError(t, err, "HexToHash failed")
 
 	expected := []byte{0x01, 0x23, 0xAB, 0xCD}
-	if !bytes.Equal(hash, expected) {
-		t.Errorf("Expected hash %v, got %v", expected, hash)
-	}
+	assert.Equal(t, expected, hash, "Hash mismatch")
 }
 
 func TestHexToHashInvalid(t *testing.T) {
 	_, err := HexToHash("invalid")
-	if err == nil {
-		t.Error("Expected error for invalid hex string")
-	}
+	assert.Error(t, err, "Expected error for invalid hex string")
 }
 
 func TestHashToHexRoundTrip(t *testing.T) {
@@ -557,13 +418,9 @@ func TestHashToHexRoundTrip(t *testing.T) {
 
 	hex := HashToHex(original)
 	recovered, err := HexToHash(hex)
-	if err != nil {
-		t.Fatalf("HexToHash failed: %v", err)
-	}
+	require.NoError(t, err, "HexToHash failed")
 
-	if !bytes.Equal(original, recovered) {
-		t.Error("Round trip conversion failed")
-	}
+	assert.Equal(t, original, recovered, "Round trip conversion failed")
 }
 
 func TestAlgorithmConstants(t *testing.T) {
@@ -579,46 +436,40 @@ func TestAlgorithmConstants(t *testing.T) {
 	}
 
 	for _, algo := range algorithms {
-		if algo == "" {
-			t.Error("Algorithm constant should not be empty")
-		}
+		assert.NotEmpty(t, algo, "Algorithm constant should not be empty")
 	}
 }
 
 func TestHashEmptyData(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 	hash, err := hasher.Hash([]byte{})
-	if err != nil {
-		t.Fatalf("Hash failed: %v", err)
-	}
+	require.NoError(t, err, "Hash failed")
 
-	if len(hash) == 0 {
-		t.Error("Hash of empty data should still produce a hash")
-	}
+	assert.NotEmpty(t, hash, "Hash of empty data should still produce a hash")
 }
 
 func TestHashMultipleEmptyData(t *testing.T) {
-	hasher, _ := NewHasher(AlgorithmSHA256)
+	hasher, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
 	hash, err := hasher.HashMultiple()
-	if err != nil {
-		t.Fatalf("HashMultiple failed: %v", err)
-	}
+	require.NoError(t, err, "HashMultiple failed")
 
-	if len(hash) == 0 {
-		t.Error("Hash should not be empty even with no data")
-	}
+	assert.NotEmpty(t, hash, "Hash should not be empty even with no data")
 }
 
 func TestDifferentAlgorithmsDifferentHashes(t *testing.T) {
 	data := []byte("test data")
 
-	hasher1, _ := NewHasher(AlgorithmSHA256)
-	hash1, _ := hasher1.Hash(data)
+	hasher1, err := NewHasher(AlgorithmSHA256)
+	require.NoError(t, err)
+	hash1, err := hasher1.Hash(data)
+	require.NoError(t, err)
 
-	hasher2, _ := NewHasher(AlgorithmSHA3_256)
-	hash2, _ := hasher2.Hash(data)
+	hasher2, err := NewHasher(AlgorithmSHA3_256)
+	require.NoError(t, err)
+	hash2, err := hasher2.Hash(data)
+	require.NoError(t, err)
 
-	if bytes.Equal(hash1, hash2) {
-		t.Error("Different algorithms should produce different hashes")
-	}
+	assert.NotEqual(t, hash1, hash2, "Different algorithms should produce different hashes")
 }

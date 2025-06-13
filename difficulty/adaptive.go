@@ -90,10 +90,7 @@ func (c *AdaptiveDifficultyCalculator) shouldTriggerEmergencyAdjustment(blocks [
 //   - This algorithm uses sqrt damping + 100x max to catch up much faster
 func (c *AdaptiveDifficultyCalculator) calculateEmergencyAdjustment(currentDifficulty uint64, blocks []interfaces.Block) (uint64, error) {
 	// Use recent blocks for more responsive adjustment
-	recentBlockCount := 100
-	if len(blocks) < recentBlockCount {
-		recentBlockCount = len(blocks)
-	}
+	recentBlockCount := min(len(blocks), 100)
 
 	recentBlocks := blocks[len(blocks)-recentBlockCount:]
 	avgBlockTime := c.calculateAverageBlockTime(recentBlocks)
@@ -124,15 +121,7 @@ func (c *AdaptiveDifficultyCalculator) calculateEmergencyAdjustment(currentDiffi
 	}
 
 	// Calculate new difficulty
-	newDifficulty := uint64(float64(currentDifficulty) * adjustmentRatio)
-
-	// Apply min/max bounds
-	if newDifficulty < c.config.MinDifficulty {
-		newDifficulty = c.config.MinDifficulty
-	}
-	if newDifficulty > c.config.MaxDifficulty {
-		newDifficulty = c.config.MaxDifficulty
-	}
+	newDifficulty := min(max(uint64(float64(currentDifficulty)*adjustmentRatio), c.config.MinDifficulty), c.config.MaxDifficulty)
 
 	return newDifficulty, nil
 }

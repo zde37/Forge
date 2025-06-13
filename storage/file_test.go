@@ -1,236 +1,180 @@
 package storage
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewFileStorage(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	storage, err := NewFileStorage(tmpDir)
-
-	if err != nil {
-		t.Fatalf("NewFileStorage failed: %v", err)
-	}
-
-	if storage == nil {
-		t.Fatal("NewFileStorage returned nil")
-	}
-
-	if storage.basePath != tmpDir {
-		t.Errorf("Expected base path '%s', got '%s'", tmpDir, storage.basePath)
-	}
+	require.NoError(t, err, "NewFileStorage failed")
+	require.NotNil(t, storage, "NewFileStorage returned nil")
+	assert.Equalf(t, tmpDir, storage.basePath, "Expected base path '%s', got '%s'", tmpDir, storage.basePath)
 }
 
 func TestNewFileStorageCreatesDirectory(t *testing.T) {
 	tmpDir := filepath.Join(t.TempDir(), "new", "nested", "dir")
 
 	storage, err := NewFileStorage(tmpDir)
-
-	if err != nil {
-		t.Fatalf("NewFileStorage failed: %v", err)
-	}
-
-	if storage == nil {
-		t.Fatal("NewFileStorage returned nil")
-	}
+	require.NoError(t, err, "NewFileStorage failed")
+	require.NotNil(t, storage, "NewFileStorage returned nil")
 
 	// Verify directory was created
 	info, err := os.Stat(tmpDir)
-	if err != nil {
-		t.Errorf("Directory was not created: %v", err)
-	}
+	require.NoErrorf(t, err, "Directory was not created: %v", err)
 
-	if !info.IsDir() {
-		t.Error("Path is not a directory")
-	}
+	assert.True(t, info.IsDir(), "Path is not a directory")
 }
 
 func TestFileStoragePut(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key := []byte("test-key")
 	value := []byte("test-value")
 
-	err := storage.Put(key, value)
-
-	if err != nil {
-		t.Errorf("Put failed: %v", err)
-	}
+	err = storage.Put(key, value)
+	require.NoErrorf(t, err, "Put failed: %v", err)
 
 	// Verify stats updated
 	stats := storage.GetStats()
-	if stats.Writes != 1 {
-		t.Errorf("Expected 1 write, got %d", stats.Writes)
-	}
-
-	if stats.Keys != 1 {
-		t.Errorf("Expected 1 key, got %d", stats.Keys)
-	}
+	assert.Equalf(t, int64(1), stats.Writes, "Expected 1 write, got %d", stats.Writes)
+	assert.Equalf(t, int64(1), stats.Keys, "Expected 1 key, got %d", stats.Keys)
 }
 
 func TestFileStoragePutNilKey(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	err := storage.Put(nil, []byte("value"))
-
-	if err == nil {
-		t.Error("Expected error when putting nil key")
-	}
+	err = storage.Put(nil, []byte("value"))
+	assert.Error(t, err, "Expected error when putting nil key")
 }
 
 func TestFileStorageGet(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key := []byte("test-key")
 	value := []byte("test-value")
 
-	storage.Put(key, value)
+	err = storage.Put(key, value)
+	require.NoError(t, err)
 
 	retrievedValue, err := storage.Get(key)
-
-	if err != nil {
-		t.Errorf("Get failed: %v", err)
-	}
-
-	if !bytes.Equal(retrievedValue, value) {
-		t.Errorf("Expected value '%s', got '%s'", value, retrievedValue)
-	}
+	assert.NoErrorf(t, err, "Get failed: %v", err)
+	assert.Equalf(t, value, retrievedValue, "Expected value '%s', got '%s'", value, retrievedValue)
 
 	// Verify stats updated
 	stats := storage.GetStats()
-	if stats.Reads != 1 {
-		t.Errorf("Expected 1 read, got %d", stats.Reads)
-	}
+	assert.Equalf(t, int64(1), stats.Reads, "Expected 1 read, got %d", stats.Reads)
 }
 
 func TestFileStorageGetNilKey(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	_, err := storage.Get(nil)
-
-	if err == nil {
-		t.Error("Expected error when getting nil key")
-	}
+	_, err = storage.Get(nil)
+	assert.Error(t, err, "Expected error when getting nil key")
 }
 
 func TestFileStorageGetNonExistent(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	_, err := storage.Get([]byte("non-existent"))
-
-	if err == nil {
-		t.Error("Expected error when getting non-existent key")
-	}
+	_, err = storage.Get([]byte("non-existent"))
+	assert.Error(t, err, "Expected error when getting non-existent key")
 }
 
 func TestFileStorageDelete(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key := []byte("test-key")
 	value := []byte("test-value")
 
-	storage.Put(key, value)
+	err = storage.Put(key, value)
+	require.NoError(t, err)
 
-	err := storage.Delete(key)
-
-	if err != nil {
-		t.Errorf("Delete failed: %v", err)
-	}
+	err = storage.Delete(key)
+	assert.NoErrorf(t, err, "Delete failed: %v", err)
 
 	// Verify key no longer exists
 	_, err = storage.Get(key)
-	if err == nil {
-		t.Error("Key should not exist after delete")
-	}
+	assert.Error(t, err, "Key should not exist after delete")
 
 	// Verify stats updated
 	stats := storage.GetStats()
-	if stats.Deletes != 1 {
-		t.Errorf("Expected 1 delete, got %d", stats.Deletes)
-	}
-
-	if stats.Keys != 0 {
-		t.Errorf("Expected 0 keys, got %d", stats.Keys)
-	}
+	assert.Equalf(t, int64(1), stats.Deletes, "Expected 1 delete, got %d", stats.Deletes)
+	assert.Equalf(t, int64(0), stats.Keys, "Expected 0 keys, got %d", stats.Keys)
 }
 
 func TestFileStorageDeleteNilKey(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	err := storage.Delete(nil)
-
-	if err == nil {
-		t.Error("Expected error when deleting nil key")
-	}
+	err = storage.Delete(nil)
+	assert.Error(t, err, "Expected error when deleting nil key")
 }
 
 func TestFileStorageDeleteNonExistent(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	err := storage.Delete([]byte("non-existent"))
+	err = storage.Delete([]byte("non-existent"))
 
 	// Should not error when deleting non-existent key
-	if err != nil {
-		t.Errorf("Delete of non-existent key should not error: %v", err)
-	}
+	assert.NoErrorf(t, err, "Delete of non-existent key should not error: %v", err)
 }
 
 func TestFileStorageHas(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key := []byte("test-key")
 	value := []byte("test-value")
 
 	exists, err := storage.Has(key)
-	if err != nil {
-		t.Errorf("Has failed: %v", err)
-	}
+	assert.NoErrorf(t, err, "Has failed: %v", err)
+	assert.False(t, exists, "Key should not exist initially")
 
-	if exists {
-		t.Error("Key should not exist initially")
-	}
-
-	storage.Put(key, value)
+	err = storage.Put(key, value)
+	require.NoError(t, err)
 
 	exists, err = storage.Has(key)
-	if err != nil {
-		t.Errorf("Has failed: %v", err)
-	}
-
-	if !exists {
-		t.Error("Key should exist after Put")
-	}
+	assert.NoErrorf(t, err, "Has failed: %v", err)
+	assert.True(t, exists, "Key should exist after Put")
 }
 
 func TestFileStorageHasNilKey(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	_, err := storage.Has(nil)
-
-	if err == nil {
-		t.Error("Expected error when checking nil key")
-	}
+	_, err = storage.Has(nil)
+	assert.Error(t, err, "Expected error when checking nil key")
 }
 
 func TestFileStorageBatchPut(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	items := map[string][]byte{
 		"key1": []byte("value1"),
@@ -238,43 +182,36 @@ func TestFileStorageBatchPut(t *testing.T) {
 		"key3": []byte("value3"),
 	}
 
-	err := storage.BatchPut(items)
-
-	if err != nil {
-		t.Errorf("BatchPut failed: %v", err)
-	}
+	err = storage.BatchPut(items)
+	assert.NoErrorf(t, err, "BatchPut failed: %v", err)
 
 	// Verify all items were stored
 	for key, expectedValue := range items {
 		value, err := storage.Get([]byte(key))
-		if err != nil {
-			t.Errorf("Failed to get key '%s': %v", key, err)
-		}
-
-		if !bytes.Equal(value, expectedValue) {
-			t.Errorf("Key '%s': expected value '%s', got '%s'", key, expectedValue, value)
-		}
+		assert.NoErrorf(t, err, "Failed to get key '%s': %v", key, err)
+		assert.Equalf(t, expectedValue, value, "Key '%s': expected value '%s', got '%s'", key, expectedValue, value)
 	}
 
 	// Verify stats
 	stats := storage.GetStats()
-	if stats.Writes != 3 {
-		t.Errorf("Expected 3 writes, got %d", stats.Writes)
-	}
-
-	if stats.Keys != 3 {
-		t.Errorf("Expected 3 keys, got %d", stats.Keys)
-	}
+	assert.Equalf(t, int64(3), stats.Writes, "Expected 3 writes, got %d", stats.Writes)
+	assert.Equalf(t, int64(3), stats.Keys, "Expected 3 keys, got %d", stats.Keys)
 }
 
 func TestFileStorageBatchGet(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	// Put some data
-	storage.Put([]byte("key1"), []byte("value1"))
-	storage.Put([]byte("key2"), []byte("value2"))
-	storage.Put([]byte("key3"), []byte("value3"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+
+	err = storage.Put([]byte("key3"), []byte("value3"))
+	require.NoError(t, err)
 
 	keys := [][]byte{
 		[]byte("key1"),
@@ -283,33 +220,20 @@ func TestFileStorageBatchGet(t *testing.T) {
 	}
 
 	results, err := storage.BatchGet(keys)
-
-	if err != nil {
-		t.Errorf("BatchGet failed: %v", err)
-	}
-
-	if len(results) != 3 {
-		t.Errorf("Expected 3 results, got %d", len(results))
-	}
-
-	if !bytes.Equal(results["key1"], []byte("value1")) {
-		t.Error("key1 value incorrect")
-	}
-
-	if !bytes.Equal(results["key2"], []byte("value2")) {
-		t.Error("key2 value incorrect")
-	}
-
-	if !bytes.Equal(results["key3"], []byte("value3")) {
-		t.Error("key3 value incorrect")
-	}
+	assert.NoErrorf(t, err, "BatchGet failed: %v", err)
+	assert.Equalf(t, 3, len(results), "Expected 3 results, got %d", len(results))
+	assert.Equal(t, []byte("value1"), results["key1"], "key1 value incorrect")
+	assert.Equal(t, []byte("value2"), results["key2"], "key2 value incorrect")
+	assert.Equal(t, []byte("value3"), results["key3"], "key3 value incorrect")
 }
 
 func TestFileStorageBatchGetWithNonExistent(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	storage.Put([]byte("key1"), []byte("value1"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
 
 	keys := [][]byte{
 		[]byte("key1"),
@@ -317,80 +241,63 @@ func TestFileStorageBatchGetWithNonExistent(t *testing.T) {
 	}
 
 	results, err := storage.BatchGet(keys)
+	assert.NoErrorf(t, err, "BatchGet failed: %v", err)
+	assert.Equalf(t, 1, len(results), "Expected 1 result, got %d", len(results))
+	assert.Equal(t, []byte("value1"), results["key1"], "key1 value incorrect")
 
-	if err != nil {
-		t.Errorf("BatchGet failed: %v", err)
-	}
-
-	if len(results) != 1 {
-		t.Errorf("Expected 1 result, got %d", len(results))
-	}
-
-	if !bytes.Equal(results["key1"], []byte("value1")) {
-		t.Error("key1 value incorrect")
-	}
-
-	if _, exists := results["non-existent"]; exists {
-		t.Error("Non-existent key should not be in results")
-	}
+	_, exists := results["non-existent"]
+	assert.False(t, exists, "Non-existent key should not be in results")
 }
 
 func TestFileStorageBatchDelete(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	// Put some data
-	storage.Put([]byte("key1"), []byte("value1"))
-	storage.Put([]byte("key2"), []byte("value2"))
-	storage.Put([]byte("key3"), []byte("value3"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key3"), []byte("value3"))
+	require.NoError(t, err)
 
 	keys := [][]byte{
 		[]byte("key1"),
 		[]byte("key2"),
 	}
 
-	err := storage.BatchDelete(keys)
-
-	if err != nil {
-		t.Errorf("BatchDelete failed: %v", err)
-	}
+	err = storage.BatchDelete(keys)
+	assert.NoErrorf(t, err, "BatchDelete failed: %v", err)
 
 	// Verify keys were deleted
 	_, err = storage.Get([]byte("key1"))
-	if err == nil {
-		t.Error("key1 should be deleted")
-	}
+	assert.Error(t, err, "key1 should be deleted")
 
 	_, err = storage.Get([]byte("key2"))
-	if err == nil {
-		t.Error("key2 should be deleted")
-	}
+	assert.Error(t, err, "key2 should be deleted")
 
 	// Verify key3 still exists
 	value, err := storage.Get([]byte("key3"))
-	if err != nil {
-		t.Error("key3 should still exist")
-	}
-
-	if !bytes.Equal(value, []byte("value3")) {
-		t.Error("key3 value incorrect")
-	}
+	assert.NoError(t, err, "key3 should still exist")
+	assert.Equal(t, []byte("value3"), value, "key3 value incorrect")
 }
 
 func TestFileStorageNewIterator(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	// Put some data
-	storage.Put([]byte("key1"), []byte("value1"))
-	storage.Put([]byte("key2"), []byte("value2"))
-	storage.Put([]byte("key3"), []byte("value3"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key3"), []byte("value3"))
+	require.NoError(t, err)
 
 	iter := storage.NewIterator(nil)
-
-	if iter == nil {
-		t.Fatal("NewIterator returned nil")
-	}
+	require.NotNil(t, iter, "NewIterator returned nil")
 
 	defer iter.Release()
 
@@ -401,32 +308,26 @@ func TestFileStorageNewIterator(t *testing.T) {
 		key := iter.Key()
 		value := iter.Value()
 
-		if key == nil {
-			t.Error("Iterator key should not be nil")
-		}
-
-		if value == nil {
-			t.Error("Iterator value should not be nil")
-		}
+		assert.NotNil(t, key, "Iterator key should not be nil")
+		assert.NotNil(t, value, "Iterator value should not be nil")
 	}
 
-	if count != 3 {
-		t.Errorf("Expected to iterate over 3 items, got %d", count)
-	}
-
-	if iter.Error() != nil {
-		t.Errorf("Iterator error: %v", iter.Error())
-	}
+	assert.Equalf(t, 3, count, "Expected to iterate over 3 items, got %d", count)
+	assert.NoErrorf(t, iter.Error(), "Iterator error: %v", iter.Error())
 }
 
 func TestFileStorageIteratorSeek(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	// Put some data
-	storage.Put([]byte("key1"), []byte("value1"))
-	storage.Put([]byte("key2"), []byte("value2"))
-	storage.Put([]byte("key3"), []byte("value3"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key3"), []byte("value3"))
+	require.NoError(t, err)
 
 	iter := storage.NewIterator(nil)
 	defer iter.Release()
@@ -436,232 +337,199 @@ func TestFileStorageIteratorSeek(t *testing.T) {
 	result := iter.Seek([]byte("some-key"))
 
 	// Result will depend on hash comparisons
-	_ = result // Just verify no panic
+	// Just verify Seek doesn't panic and returns a boolean
+	assert.NotNil(t, &result, "Seek should return a boolean without panicking")
 }
 
 func TestFileStorageBeginTransaction(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
-
-	if tx == nil {
-		t.Fatal("BeginTransaction returned nil")
-	}
+	require.NotNil(t, tx, "BeginTransaction returned nil")
 }
 
 func TestFileStorageTransactionPut(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	err := tx.Put([]byte("key1"), []byte("value1"))
-	if err != nil {
-		t.Errorf("Transaction Put failed: %v", err)
-	}
+	err = tx.Put([]byte("key1"), []byte("value1"))
+	assert.NoErrorf(t, err, "Transaction Put failed: %v", err)
 
 	// Value should not be in storage yet
 	_, err = storage.Get([]byte("key1"))
-	if err == nil {
-		t.Error("Value should not be in storage before commit")
-	}
+	assert.Error(t, err, "Value should not be in storage before commit")
 
 	err = tx.Commit()
-	if err != nil {
-		t.Errorf("Transaction Commit failed: %v", err)
-	}
+	assert.NoErrorf(t, err, "Transaction Commit failed: %v", err)
 
 	// Value should now be in storage
 	value, err := storage.Get([]byte("key1"))
-	if err != nil {
-		t.Errorf("Get failed after commit: %v", err)
-	}
-
-	if !bytes.Equal(value, []byte("value1")) {
-		t.Error("Value incorrect after commit")
-	}
+	assert.NoErrorf(t, err, "Get failed after commit: %v", err)
+	assert.Equal(t, []byte("value1"), value, "Value incorrect after commit")
 }
 
 func TestFileStorageTransactionGet(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	storage.Put([]byte("existing-key"), []byte("existing-value"))
+	err = storage.Put([]byte("existing-key"), []byte("existing-value"))
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
 	// Get existing key
 	value, err := tx.Get([]byte("existing-key"))
-	if err != nil {
-		t.Errorf("Transaction Get failed: %v", err)
-	}
-
-	if !bytes.Equal(value, []byte("existing-value")) {
-		t.Error("Transaction Get returned wrong value")
-	}
+	assert.NoErrorf(t, err, "Transaction Get failed: %v", err)
+	assert.Equal(t, []byte("existing-value"), value, "Transaction Get returned wrong value")
 
 	// Put new key in transaction
-	tx.Put([]byte("new-key"), []byte("new-value"))
+	err = tx.Put([]byte("new-key"), []byte("new-value"))
+	require.NoError(t, err)
 
 	// Get new key from transaction
 	value, err = tx.Get([]byte("new-key"))
-	if err != nil {
-		t.Errorf("Transaction Get of new key failed: %v", err)
-	}
-
-	if !bytes.Equal(value, []byte("new-value")) {
-		t.Error("Transaction Get of new key returned wrong value")
-	}
+	assert.NoErrorf(t, err, "Transaction Get of new key failed: %v", err)
+	assert.Equal(t, []byte("new-value"), value, "Transaction Get of new key returned wrong value")
 }
 
 func TestFileStorageTransactionDelete(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	storage.Put([]byte("key1"), []byte("value1"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	err := tx.Delete([]byte("key1"))
-	if err != nil {
-		t.Errorf("Transaction Delete failed: %v", err)
-	}
+	err = tx.Delete([]byte("key1"))
+	assert.NoErrorf(t, err, "Transaction Delete failed: %v", err)
 
 	// Key should still exist in storage before commit
 	_, err = storage.Get([]byte("key1"))
-	if err != nil {
-		t.Error("Key should still exist in storage before commit")
-	}
+	assert.NoError(t, err, "Key should still exist in storage before commit")
 
 	err = tx.Commit()
-	if err != nil {
-		t.Errorf("Transaction Commit failed: %v", err)
-	}
+	assert.NoErrorf(t, err, "Transaction Commit failed: %v", err)
 
 	// Key should be deleted after commit
 	_, err = storage.Get([]byte("key1"))
-	if err == nil {
-		t.Error("Key should be deleted after commit")
-	}
+	assert.Error(t, err, "Key should be deleted after commit")
 }
 
 func TestFileStorageTransactionRollback(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	tx.Put([]byte("key1"), []byte("value1"))
-	tx.Put([]byte("key2"), []byte("value2"))
+	err = tx.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	err = tx.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
 
-	err := tx.Rollback()
-	if err != nil {
-		t.Errorf("Transaction Rollback failed: %v", err)
-	}
+	err = tx.Rollback()
+	assert.NoErrorf(t, err, "Transaction Rollback failed: %v", err)
 
 	// Values should not be in storage
 	_, err = storage.Get([]byte("key1"))
-	if err == nil {
-		t.Error("key1 should not exist after rollback")
-	}
+	assert.Error(t, err, "key1 should not exist after rollback")
 
 	_, err = storage.Get([]byte("key2"))
-	if err == nil {
-		t.Error("key2 should not exist after rollback")
-	}
+	assert.Error(t, err, "key2 should not exist after rollback")
 }
 
 func TestFileStorageTransactionCommitTwice(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	tx.Put([]byte("key1"), []byte("value1"))
-	tx.Commit()
+	err = tx.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
 
-	err := tx.Commit()
+	err = tx.Commit()
+	require.NoError(t, err)
 
-	if err == nil {
-		t.Error("Expected error when committing transaction twice")
-	}
+	err = tx.Commit()
+	assert.Error(t, err, "Expected error when committing transaction twice")
 }
 
 func TestFileStorageTransactionPutAfterCommit(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	tx.Put([]byte("key1"), []byte("value1"))
-	tx.Commit()
+	err = tx.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	
+	err = tx.Commit()
+	require.NoError(t, err)
 
-	err := tx.Put([]byte("key2"), []byte("value2"))
-
-	if err == nil {
-		t.Error("Expected error when putting after commit")
-	}
+	err = tx.Put([]byte("key2"), []byte("value2"))
+	assert.Error(t, err, "Expected error when putting after commit")
 }
 
 func TestFileStorageClose(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	err := storage.Close()
-
-	if err != nil {
-		t.Errorf("Close failed: %v", err)
-	}
+	err = storage.Close()
+	assert.NoErrorf(t, err, "Close failed: %v", err)
 }
 
 func TestFileStorageCompact(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	err := storage.Compact()
-
-	if err != nil {
-		t.Errorf("Compact failed: %v", err)
-	}
+	err = storage.Compact()
+	assert.NoErrorf(t, err, "Compact failed: %v", err)
 
 	stats := storage.GetStats()
-	if stats.Compactions != 1 {
-		t.Errorf("Expected 1 compaction, got %d", stats.Compactions)
-	}
+	assert.Equalf(t, int64(1), stats.Compactions, "Expected 1 compaction, got %d", stats.Compactions)
 }
 
 func TestFileStorageGetStats(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	storage.Put([]byte("key1"), []byte("value1"))
-	storage.Put([]byte("key2"), []byte("value2"))
-	storage.Get([]byte("key1"))
-	storage.Delete([]byte("key1"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+
+	x1, err := storage.Get([]byte("key1"))
+	require.NotEmpty(t, x1)
+	require.NoError(t, err)
+
+	err = storage.Delete([]byte("key1"))
+	require.NoError(t, err)
 
 	stats := storage.GetStats()
-
-	if stats.Writes != 2 {
-		t.Errorf("Expected 2 writes, got %d", stats.Writes)
-	}
-
-	if stats.Reads != 1 {
-		t.Errorf("Expected 1 read, got %d", stats.Reads)
-	}
-
-	if stats.Deletes != 1 {
-		t.Errorf("Expected 1 delete, got %d", stats.Deletes)
-	}
-
-	if stats.Keys != 1 {
-		t.Errorf("Expected 1 key remaining, got %d", stats.Keys)
-	}
+	assert.Equalf(t, int64(2), stats.Writes, "Expected 2 writes, got %d", stats.Writes)
+	assert.Equalf(t, int64(1), stats.Reads, "Expected 1 read, got %d", stats.Reads)
+	assert.Equalf(t, int64(1), stats.Deletes, "Expected 1 delete, got %d", stats.Deletes)
+	assert.Equalf(t, int64(1), stats.Keys, "Expected 1 key remaining, got %d", stats.Keys)
 }
 
 func TestFileStorageConcurrentAccess(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	var wg sync.WaitGroup
 	iterations := 50
@@ -673,17 +541,23 @@ func TestFileStorageConcurrentAccess(t *testing.T) {
 			defer wg.Done()
 			key := fmt.Appendf(nil, "key-%d", index)
 			value := fmt.Appendf(nil, "value-%d", index)
-			storage.Put(key, value)
+			err := storage.Put(key, value)
+			require.NoError(t, err)
 		}(i)
 	}
 
-	// Concurrent reads
+	// Wait for writes to complete before reading
+	wg.Wait()
+
+	// Concurrent reads (now data exists)
 	for i := 0; i < 10; i++ {
 		wg.Add(1)
 		go func(index int) {
 			defer wg.Done()
 			key := []byte(fmt.Sprintf("key-%d", index))
-			storage.Get(key)
+			x1, err := storage.Get(key)
+			require.NoError(t, err)
+			require.NotEmpty(t, x1)
 		}(i)
 	}
 
@@ -694,7 +568,8 @@ func TestFileStorageConcurrentAccess(t *testing.T) {
 
 func TestFileStorageKeyToFileName(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key1 := []byte("test-key")
 	key2 := []byte("test-key")
@@ -705,47 +580,41 @@ func TestFileStorageKeyToFileName(t *testing.T) {
 	fileName3 := storage.keyToFileName(key3)
 
 	// Same key should produce same filename
-	if fileName1 != fileName2 {
-		t.Error("Same key should produce same filename")
-	}
+	assert.Equal(t, fileName1, fileName2, "Same key should produce same filename")
 
 	// Different key should produce different filename
-	if fileName1 == fileName3 {
-		t.Error("Different keys should produce different filenames")
-	}
+	assert.NotEqual(t, fileName1, fileName3, "Different keys should produce different filenames")
 
 	// Filename should be a hex string (hash)
-	if len(fileName1) != 64 { // SHA256 hex string length
-		t.Errorf("Expected filename length 64, got %d", len(fileName1))
-	}
+	assert.Equalf(t, 64, len(fileName1), "Expected filename length 64, got %d", len(fileName1))
 }
 
 func TestFileStorageAtomicWrite(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	key := []byte("test-key")
 	value := []byte("test-value")
 
-	err := storage.Put(key, value)
-	if err != nil {
-		t.Errorf("Put failed: %v", err)
-	}
+	err = storage.Put(key, value)
+	assert.NoErrorf(t, err, "Put failed: %v", err)
 
 	// Verify no temp files left behind
-	entries, _ := os.ReadDir(tmpDir)
+	entries, err := os.ReadDir(tmpDir)
+	require.NoError(t, err)
 	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == TempFileExtension {
-			t.Errorf("Temp file left behind: %s", entry.Name())
-		}
+		assert.NotEqualf(t, TempFileExtension, filepath.Ext(entry.Name()), "Temp file left behind: %s", entry.Name())
 	}
 }
 
 func TestFileStorageIteratorRelease(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	storage.Put([]byte("key1"), []byte("value1"))
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
 
 	iter := storage.NewIterator(nil)
 
@@ -753,39 +622,32 @@ func TestFileStorageIteratorRelease(t *testing.T) {
 
 	// After release, internal state should be cleared
 	fileIter := iter.(*fileIterator)
-	if fileIter.fileNames != nil {
-		t.Error("File names should be nil after release")
-	}
+	assert.Nil(t, fileIter.fileNames, "File names should be nil after release")
 }
 
 func TestFileStorageTransactionDiscard(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	tx := storage.BeginTransaction()
 
-	tx.Put([]byte("key1"), []byte("value1"))
+	err = tx.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
 
 	tx.Discard()
 
 	// Transaction should be marked as committed (discarded)
 	fileTx := tx.(*fileTransaction)
-	if !fileTx.committed {
-		t.Error("Transaction should be marked as committed after discard")
-	}
-
-	if fileTx.changes != nil {
-		t.Error("Changes should be nil after discard")
-	}
-
-	if fileTx.deletes != nil {
-		t.Error("Deletes should be nil after discard")
-	}
+	assert.True(t, fileTx.committed, "Transaction should be marked as committed after discard")
+	assert.Nil(t, fileTx.changes, "Changes should be nil after discard")
+	assert.Nil(t, fileTx.deletes, "Deletes should be nil after discard")
 }
 
 func TestFileStorageEmptyIteration(t *testing.T) {
 	tmpDir := t.TempDir()
-	storage, _ := NewFileStorage(tmpDir)
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
 	iter := storage.NewIterator(nil)
 	defer iter.Release()
@@ -795,21 +657,94 @@ func TestFileStorageEmptyIteration(t *testing.T) {
 		count++
 	}
 
-	if count != 0 {
-		t.Errorf("Expected 0 iterations on empty storage, got %d", count)
-	}
+	assert.Equalf(t, 0, count, "Expected 0 iterations on empty storage, got %d", count)
 }
 
 func TestFileStorageConstants(t *testing.T) {
-	if TempFileExtension != ".tmp" {
-		t.Errorf("Expected TempFileExtension to be '.tmp', got '%s'", TempFileExtension)
-	}
+	assert.Equalf(t, ".tmp", TempFileExtension, "Expected TempFileExtension to be '.tmp', got '%s'", TempFileExtension)
+	assert.Equalf(t, "state:", StateKeyPrefix, "Expected StateKeyPrefix to be 'state:', got '%s'", StateKeyPrefix)
+	assert.Equalf(t, "snapshot:", SnapshotKeyPrefix, "Expected SnapshotKeyPrefix to be 'snapshot:', got '%s'", SnapshotKeyPrefix)
+}
 
-	if StateKeyPrefix != "state:" {
-		t.Errorf("Expected StateKeyPrefix to be 'state:', got '%s'", StateKeyPrefix)
-	}
+func TestFileStorageStatsKeyUpdateTracking(t *testing.T) {
+	tmpDir := t.TempDir()
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
 
-	if SnapshotKeyPrefix != "snapshot:" {
-		t.Errorf("Expected SnapshotKeyPrefix to be 'snapshot:', got '%s'", SnapshotKeyPrefix)
+	// Test 1: Adding new keys should increment Keys count
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	stats := storage.GetStats()
+	assert.Equalf(t, int64(1), stats.Keys, "Expected 1 key after first put, got %d", stats.Keys)
+	assert.Equalf(t, int64(6), stats.Size, "Expected size 6 after first put, got %d", stats.Size)
+
+	// Test 2: Adding another new key should increment Keys count
+	err = storage.Put([]byte("key2"), []byte("value22"))
+	require.NoError(t, err)
+	stats = storage.GetStats()
+	assert.Equalf(t, int64(2), stats.Keys, "Expected 2 keys after second put, got %d", stats.Keys)
+	assert.Equalf(t, int64(13), stats.Size, "Expected size 13 after second put, got %d", stats.Size)
+
+	// Test 3: Updating existing key should NOT increment Keys count
+	err = storage.Put([]byte("key1"), []byte("newvalue1"))
+	require.NoError(t, err)
+	stats = storage.GetStats()
+	assert.Equalf(t, int64(2), stats.Keys, "Expected 2 keys after update (not 3), got %d", stats.Keys)
+	assert.Equalf(t, int64(16), stats.Size, "Expected size 16 after update, got %d", stats.Size)
+
+	// Test 4: BatchPut with mixed new and existing keys
+	batch := map[string][]byte{
+		"key3": []byte("value333"),  // new key
+		"key1": []byte("updated1"),  // existing key
+		"key4": []byte("value4444"), // new key
 	}
+	err = storage.BatchPut(batch)
+	require.NoError(t, err)
+	stats = storage.GetStats()
+	assert.Equalf(t, int64(4), stats.Keys, "Expected 4 keys after batch put, got %d", stats.Keys)
+	expectedSize := int64(len("updated1") + len("value22") + len("value333") + len("value4444"))
+	assert.Equalf(t, expectedSize, stats.Size, "Expected size %d after batch put, got %d", expectedSize, stats.Size)
+
+	// Test 5: Delete should decrement Keys count
+	err = storage.Delete([]byte("key2"))
+	require.NoError(t, err)
+	stats = storage.GetStats()
+	assert.Equalf(t, int64(3), stats.Keys, "Expected 3 keys after delete, got %d", stats.Keys)
+	expectedSize = int64(len("updated1") + len("value333") + len("value4444"))
+	assert.Equalf(t, expectedSize, stats.Size, "Expected size %d after delete, got %d", expectedSize, stats.Size)
+}
+
+func TestFileStorageTransactionStatsTracking(t *testing.T) {
+	tmpDir := t.TempDir()
+	storage, err := NewFileStorage(tmpDir)
+	require.NoError(t, err)
+
+	// Add initial data
+	err = storage.Put([]byte("key1"), []byte("value1"))
+	require.NoError(t, err)
+	err = storage.Put([]byte("key2"), []byte("value2"))
+	require.NoError(t, err)
+
+	initialStats := storage.GetStats()
+	assert.Equalf(t, int64(2), initialStats.Keys, "Expected 2 initial keys, got %d", initialStats.Keys)
+
+	// Test transaction with mixed operations
+	tx := storage.BeginTransaction()
+	err = tx.Put([]byte("key3"), []byte("value333")) // new key
+	require.NoError(t, err)
+	err = tx.Put([]byte("key1"), []byte("updated1")) // update existing
+	require.NoError(t, err)
+	err = tx.Delete([]byte("key2")) // delete existing
+	require.NoError(t, err)
+	err = tx.Put([]byte("key4"), []byte("value4444")) // new key
+	require.NoError(t, err)
+
+	err = tx.Commit()
+	require.NoErrorf(t, err, "Transaction commit failed: %v", err)
+
+	finalStats := storage.GetStats()
+	assert.Equalf(t, int64(3), finalStats.Keys, "Expected 3 keys after transaction, got %d", finalStats.Keys)
+
+	expectedSize := int64(len("updated1") + len("value333") + len("value4444"))
+	assert.Equalf(t, expectedSize, finalStats.Size, "Expected size %d after transaction, got %d", expectedSize, finalStats.Size)
 }

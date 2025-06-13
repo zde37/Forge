@@ -52,9 +52,11 @@ type baseHasher struct {
 
 // NewHasher creates a new hasher for the specified algorithm
 func NewHasher(algorithm Algorithm) (interfaces.Hasher, error) {
-	var h hash.Hash
-	var size int
-	var isSecure bool
+	var (
+		h        hash.Hash
+		size     int
+		isSecure bool
+	)
 
 	switch algorithm {
 	case AlgorithmSHA256:
@@ -177,27 +179,23 @@ func (f *Factory) CreateHasher(algorithm Algorithm) (interfaces.Hasher, error) {
 }
 
 // CreateSHA256 creates a SHA-256 hasher
-func (f *Factory) CreateSHA256() interfaces.Hasher {
-	h, _ := NewHasher(AlgorithmSHA256)
-	return h
+func (f *Factory) CreateSHA256() (interfaces.Hasher, error) {
+	return NewHasher(AlgorithmSHA256)
 }
 
 // CreateSHA3 creates a SHA3-256 hasher
-func (f *Factory) CreateSHA3() interfaces.Hasher {
-	h, _ := NewHasher(AlgorithmSHA3_256)
-	return h
+func (f *Factory) CreateSHA3() (interfaces.Hasher, error) {
+	return NewHasher(AlgorithmSHA3_256)
 }
 
 // CreateBlake2b creates a Blake2b-256 hasher
-func (f *Factory) CreateBlake2b() interfaces.Hasher {
-	h, _ := NewHasher(AlgorithmBlake2b256)
-	return h
+func (f *Factory) CreateBlake2b() (interfaces.Hasher, error) {
+	return NewHasher(AlgorithmBlake2b256)
 }
 
 // CreateKeccak256 creates a Keccak-256 hasher
-func (f *Factory) CreateKeccak256() interfaces.Hasher {
-	h, _ := NewHasher(AlgorithmKeccak256)
-	return h
+func (f *Factory) CreateKeccak256() (interfaces.Hasher, error) {
+	return NewHasher(AlgorithmKeccak256)
 }
 
 // DoubleHash performs a double hash (hash of hash) - useful for some consensus algorithms
@@ -277,10 +275,7 @@ func CalculateTarget(difficulty uint64, hashSize int) []byte {
 	target := make([]byte, hashSize)
 
 	// Set leading zeros based on difficulty
-	leadingZeros := int(difficulty / 8)
-	if leadingZeros > hashSize {
-		leadingZeros = hashSize
-	}
+	leadingZeros := min(int(difficulty/8), hashSize)
 
 	// Fill remaining bytes
 	for i := leadingZeros; i < hashSize; i++ {

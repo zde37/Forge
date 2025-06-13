@@ -97,8 +97,8 @@ const (
 	PresetBenchmark   PresetConfiguration = "benchmark"   // Benchmarking configuration
 )
 
-// Default configuration values
 const (
+	// Default configuration values
 	DefaultWorkerCount        = 4
 	DefaultCacheSize          = 1000
 	DefaultBlockTime          = 10 // seconds
@@ -111,10 +111,8 @@ const (
 	DefaultMaxLogEntries      = 10000
 	DefaultEpochLength        = 100
 	DefaultCheckpointInterval = 10
-)
 
-// Plugin types
-const (
+	// Plugin types
 	PluginTypeMonitoring = "monitoring"
 	PluginTypeAlerting   = "alerting"
 	PluginTypeBackup     = "backup"
@@ -123,10 +121,8 @@ const (
 	PluginTypeMetrics    = "metrics"
 	PluginTypeLogging    = "logging"
 	PluginTypeSecurity   = "security"
-)
 
-// Error messages
-const (
+	// Error messages
 	ErrConsensusTypeNotSpecified   = "consensus type not specified"
 	ErrInvalidWorkerCount          = "invalid worker count: %d"
 	ErrInvalidValidationMode       = "invalid validation mode: %s"
@@ -135,29 +131,23 @@ const (
 	ErrWorkerRegistrationFailed    = "failed to register worker: %w"
 	ErrPluginRegistrationFailed    = "failed to register plugin: %w"
 	ErrBuildValidationFailed       = "validation failed: %w"
-)
 
-// Security feature flags
-const (
+	// Security feature flags
 	SecurityFeatureSlashing                  = "slashing"
 	SecurityFeatureCheckpointing             = "checkpointing"
 	SecurityFeatureFraudProofs               = "fraud_proofs"
 	SecurityFeatureLongRangeAttackProtection = "long_range_attack_protection"
 	SecurityFeatureDoubleSpendProtection     = "double_spend_protection"
 	SecurityFeatureReplayProtection          = "replay_protection"
-)
 
-// Optimization flags
-const (
+	// Optimization flags
 	OptimizationSIMD     = "simd"
 	OptimizationParallel = "parallel"
 	OptimizationCache    = "cache"
 	OptimizationGPU      = "gpu"
 	OptimizationASM      = "asm"
-)
 
-// Parameter names for consensus configuration
-const (
+	// Parameter names for consensus configuration
 	// Common parameters
 	ParamAlgorithm     = "algorithm"
 	ParamDifficulty    = "difficulty"

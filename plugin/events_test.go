@@ -8,62 +8,31 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewEvent(t *testing.T) {
 	event := NewEvent(EventBlockProposed, "test-source", "test-data")
 
-	if event == nil {
-		t.Fatal("NewEvent returned nil")
-	}
-
-	if event.ID == "" {
-		t.Error("Event ID should not be empty")
-	}
-
-	if event.Type != EventBlockProposed {
-		t.Errorf("Expected type %s, got %s", EventBlockProposed, event.Type)
-	}
-
-	if event.Source != "test-source" {
-		t.Errorf("Expected source 'test-source', got '%s'", event.Source)
-	}
-
-	if event.Data != "test-data" {
-		t.Errorf("Expected data 'test-data', got '%v'", event.Data)
-	}
-
-	if event.Metadata == nil {
-		t.Error("Metadata should not be nil")
-	}
-
-	if event.Timestamp.IsZero() {
-		t.Error("Timestamp should be set")
-	}
+	require.NotNil(t, event, "NewEvent returned nil")
+	assert.NotEmpty(t, event.ID, "Event ID should not be empty")
+	assert.Equal(t, EventBlockProposed, event.Type, "Expected type mismatch")
+	assert.Equal(t, "test-source", event.Source, "Expected source mismatch")
+	assert.Equal(t, "test-data", event.Data, "Expected data mismatch")
+	assert.NotNil(t, event.Metadata, "Metadata should not be nil")
+	assert.False(t, event.Timestamp.IsZero(), "Timestamp should be set")
 }
 
 func TestNewEventBus(t *testing.T) {
 	bus := NewEventBus()
 
-	if bus == nil {
-		t.Fatal("NewEventBus returned nil")
-	}
-
-	if bus.subscriptions == nil {
-		t.Error("Subscriptions should not be nil")
-	}
-
-	if bus.channels == nil {
-		t.Error("Channels should not be nil")
-	}
-
-	if bus.metrics == nil {
-		t.Error("Metrics should not be nil")
-	}
-
-	if bus.historySize != 1000 {
-		t.Errorf("Expected history size 1000, got %d", bus.historySize)
-	}
+	require.NotNil(t, bus, "NewEventBus returned nil")
+	assert.NotNil(t, bus.subscriptions, "Subscriptions should not be nil")
+	assert.NotNil(t, bus.channels, "Channels should not be nil")
+	assert.NotNil(t, bus.metrics, "Metrics should not be nil")
+	assert.Equal(t, 1000, bus.historySize, "Expected history size 1000")
 }
 
 func TestSubscribe(t *testing.T) {
@@ -75,22 +44,16 @@ func TestSubscribe(t *testing.T) {
 		called = true
 		return nil
 	}
+	_ = called
 
 	subID := bus.Subscribe([]EventType{EventBlockProposed}, handler)
 
-	if subID == "" {
-		t.Error("Subscription ID should not be empty")
-	}
+	assert.NotEmpty(t, subID, "Subscription ID should not be empty")
 
-	if !called {
-		// Handler not called yet - will be called when event published
-	}
-
+	// Handler not called yet - will be called when event published
 	// Verify subscription was created
 	stats := bus.metrics.GetStats()
-	if stats["active_subscribers"].(uint32) != 1 {
-		t.Error("Expected 1 active subscriber")
-	}
+	assert.Equal(t, uint32(1), stats["active_subscribers"].(uint32), "Expected 1 active subscriber")
 }
 
 func TestSubscribeAsync(t *testing.T) {
@@ -105,18 +68,15 @@ func TestSubscribeAsync(t *testing.T) {
 
 	subID := bus.SubscribeAsync([]EventType{EventBlockAccepted}, handler)
 
-	if subID == "" {
-		t.Error("Subscription ID should not be empty")
-	}
+	assert.NotEmpty(t, subID, "Subscription ID should not be empty")
 
 	event := NewEvent(EventBlockAccepted, "test", nil)
-	bus.Publish(event)
+	err := bus.Publish(event)
+	require.NoError(t, err)
 
 	time.Sleep(50 * time.Millisecond)
 
-	if !called.Load() {
-		t.Error("Async handler should have been called")
-	}
+	assert.True(t, called.Load(), "Async handler should have been called")
 }
 
 func TestUnsubscribe(t *testing.T) {
@@ -130,15 +90,11 @@ func TestUnsubscribe(t *testing.T) {
 	subID := bus.Subscribe([]EventType{EventBlockValidated}, handler)
 
 	err := bus.Unsubscribe(subID)
-	if err != nil {
-		t.Errorf("Unsubscribe failed: %v", err)
-	}
+	require.NoError(t, err, "Unsubscribe failed")
 
 	// Verify subscription was removed
 	stats := bus.metrics.GetStats()
-	if stats["active_subscribers"].(uint32) != 0 {
-		t.Error("Expected 0 active subscribers after unsubscribe")
-	}
+	assert.Equal(t, uint32(0), stats["active_subscribers"].(uint32), "Expected 0 active subscribers after unsubscribe")
 }
 
 func TestUnsubscribeNonExistent(t *testing.T) {
@@ -146,13 +102,9 @@ func TestUnsubscribeNonExistent(t *testing.T) {
 	defer bus.Close()
 
 	err := bus.Unsubscribe("non-existent-id")
-	if err == nil {
-		t.Error("Expected error for non-existent subscription")
-	}
+	assert.Error(t, err, "Expected error for non-existent subscription")
 
-	if !strings.Contains(err.Error(), "not found") {
-		t.Errorf("Expected 'not found' in error, got: %v", err)
-	}
+	assert.Contains(t, err.Error(), "not found", "Expected 'not found' in error message")
 }
 
 func TestPublish(t *testing.T) {
@@ -169,20 +121,14 @@ func TestPublish(t *testing.T) {
 
 	event := NewEvent(EventBlockFinalized, "test-source", "test-data")
 	err := bus.Publish(event)
-	if err != nil {
-		t.Errorf("Publish failed: %v", err)
-	}
+	require.NoError(t, err, "Publish failed")
 
 	select {
 	case received := <-receivedEvent:
-		if received.Type != EventBlockFinalized {
-			t.Error("Received event has wrong type")
-		}
-		if received.Data != "test-data" {
-			t.Error("Received event has wrong data")
-		}
+		assert.Equal(t, EventBlockFinalized, received.Type, "Received event has wrong type")
+		assert.Equal(t, "test-data", received.Data, "Received event has wrong data")
 	case <-time.After(100 * time.Millisecond):
-		t.Error("Event was not received")
+		assert.Fail(t, "Event was not received")
 	}
 }
 
@@ -206,15 +152,11 @@ func TestPublishMultipleSubscribers(t *testing.T) {
 	bus.Subscribe([]EventType{EventConsensusStarted}, handler2)
 
 	event := NewEvent(EventConsensusStarted, "test", nil)
-	bus.Publish(event)
+	err := bus.Publish(event)
+	require.NoError(t, err, "Publish failed")
 
-	if count1.Load() != 1 {
-		t.Errorf("Handler 1 should be called once, got %d", count1.Load())
-	}
-
-	if count2.Load() != 1 {
-		t.Errorf("Handler 2 should be called once, got %d", count2.Load())
-	}
+	assert.Equal(t, int32(1), count1.Load(), "Handler 1 should be called once")
+	assert.Equal(t, int32(1), count2.Load(), "Handler 2 should be called once")
 }
 
 func TestSubscribeWithFilter(t *testing.T) {
@@ -236,15 +178,15 @@ func TestSubscribeWithFilter(t *testing.T) {
 
 	// This should pass the filter
 	event1 := NewEvent(EventWorkCompleted, "allowed-source", nil)
-	bus.Publish(event1)
+	err := bus.Publish(event1)
+	require.NoError(t, err, "Publish failed")
 
 	// This should not pass the filter
 	event2 := NewEvent(EventWorkCompleted, "blocked-source", nil)
-	bus.Publish(event2)
+	err = bus.Publish(event2)
+	require.NoError(t, err, "Publish failed")
 
-	if receivedEvents.Load() != 1 {
-		t.Errorf("Expected 1 event received, got %d", receivedEvents.Load())
-	}
+	assert.Equal(t, int32(1), receivedEvents.Load(), "Expected 1 event received")
 }
 
 func TestGetHistory(t *testing.T) {
@@ -252,21 +194,18 @@ func TestGetHistory(t *testing.T) {
 	defer bus.Close()
 
 	// Publish some events
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		event := NewEvent(EventDifficultyAdjusted, "test", i)
-		bus.Publish(event)
+		err := bus.Publish(event)
+		require.NoError(t, err)
 	}
 
 	history := bus.GetHistory(3)
 
-	if len(history) != 3 {
-		t.Errorf("Expected 3 events in history, got %d", len(history))
-	}
+	assert.Len(t, history, 3, "Expected 3 events in history")
 
 	// Should return most recent events
-	if history[len(history)-1].Data.(int) != 4 {
-		t.Error("History should return most recent events")
-	}
+	assert.Equal(t, 4, history[len(history)-1].Data.(int), "History should return most recent events")
 }
 
 func TestGetHistoryLimit(t *testing.T) {
@@ -274,17 +213,16 @@ func TestGetHistoryLimit(t *testing.T) {
 	defer bus.Close()
 
 	// Publish 2 events
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		event := NewEvent(EventPeerConnected, "test", i)
-		bus.Publish(event)
+		err := bus.Publish(event)
+		require.NoError(t, err)
 	}
 
 	// Request more than available
 	history := bus.GetHistory(10)
 
-	if len(history) != 2 {
-		t.Errorf("Expected 2 events, got %d", len(history))
-	}
+	assert.Len(t, history, 2, "Expected 2 events")
 }
 
 func TestEventHistorySizeLimit(t *testing.T) {
@@ -292,18 +230,17 @@ func TestEventHistorySizeLimit(t *testing.T) {
 	defer bus.Close()
 
 	// Publish more events than history size
-	for i := 0; i < 1500; i++ {
+	for i := range 1500 {
 		event := NewEvent(EventSyncCompleted, "test", i)
-		bus.Publish(event)
+		err := bus.Publish(event)
+		require.NoError(t, err)
 	}
 
 	bus.mu.RLock()
 	historyLen := len(bus.eventHistory)
 	bus.mu.RUnlock()
 
-	if historyLen > 1000 {
-		t.Errorf("History size should be limited to 1000, got %d", historyLen)
-	}
+	assert.LessOrEqual(t, historyLen, 1000, "History size should be limited to 1000")
 }
 
 func TestClose(t *testing.T) {
@@ -322,7 +259,8 @@ func TestClose(t *testing.T) {
 	bus.SubscribeAsync([]EventType{EventHighLatency}, handler)
 
 	event := NewEvent(EventHighLatency, "test", nil)
-	bus.Publish(event)
+	err := bus.Publish(event)
+	require.NoError(t, err)
 
 	wg.Wait() // Wait for handler to start
 
@@ -334,20 +272,16 @@ func TestClose(t *testing.T) {
 	case <-bus.ctx.Done():
 		// Expected
 	default:
-		t.Error("Context should be cancelled after Close")
+		assert.Fail(t, "Context should be cancelled after Close")
 	}
 }
 
 func TestEventMetrics(t *testing.T) {
 	metrics := NewEventMetrics()
 
-	if metrics == nil {
-		t.Fatal("NewEventMetrics returned nil")
-	}
+	require.NotNil(t, metrics, "NewEventMetrics returned nil")
 
-	if metrics.eventsByType == nil {
-		t.Error("Events by type map should not be nil")
-	}
+	assert.NotNil(t, metrics.eventsByType, "Events by type map should not be nil")
 
 	metrics.EventPublished(EventBlockProposed)
 	metrics.EventPublished(EventBlockProposed)
@@ -355,18 +289,11 @@ func TestEventMetrics(t *testing.T) {
 
 	stats := metrics.GetStats()
 
-	if stats["total_events"].(uint64) != 3 {
-		t.Errorf("Expected 3 total events, got %d", stats["total_events"])
-	}
+	assert.Equal(t, uint64(3), stats["total_events"].(uint64), "Expected 3 total events")
 
 	eventsByType := stats["events_by_type"].(map[EventType]uint64)
-	if eventsByType[EventBlockProposed] != 2 {
-		t.Error("Expected 2 BlockProposed events")
-	}
-
-	if eventsByType[EventBlockAccepted] != 1 {
-		t.Error("Expected 1 BlockAccepted event")
-	}
+	assert.Equal(t, uint64(2), eventsByType[EventBlockProposed], "Expected 2 BlockProposed events")
+	assert.Equal(t, uint64(1), eventsByType[EventBlockAccepted], "Expected 1 BlockAccepted event")
 }
 
 func TestEventDelivered(t *testing.T) {
@@ -377,9 +304,7 @@ func TestEventDelivered(t *testing.T) {
 
 	stats := metrics.GetStats()
 
-	if stats["delivered_events"].(uint64) != 2 {
-		t.Errorf("Expected 2 delivered events, got %d", stats["delivered_events"])
-	}
+	assert.Equal(t, uint64(2), stats["delivered_events"].(uint64), "Expected 2 delivered events")
 }
 
 func TestEventDeliveryFailed(t *testing.T) {
@@ -389,9 +314,7 @@ func TestEventDeliveryFailed(t *testing.T) {
 
 	stats := metrics.GetStats()
 
-	if stats["failed_deliveries"].(uint64) != 1 {
-		t.Errorf("Expected 1 failed delivery, got %d", stats["failed_deliveries"])
-	}
+	assert.Equal(t, uint64(1), stats["failed_deliveries"].(uint64), "Expected 1 failed delivery")
 }
 
 func TestSubscriptionMetrics(t *testing.T) {
@@ -402,25 +325,15 @@ func TestSubscriptionMetrics(t *testing.T) {
 
 	stats := metrics.GetStats()
 
-	if stats["subscriptions"].(uint32) != 2 {
-		t.Error("Expected 2 subscriptions")
-	}
-
-	if stats["active_subscribers"].(uint32) != 2 {
-		t.Error("Expected 2 active subscribers")
-	}
+	assert.Equal(t, uint32(2), stats["subscriptions"].(uint32), "Expected 2 subscriptions")
+	assert.Equal(t, uint32(2), stats["active_subscribers"].(uint32), "Expected 2 active subscribers")
 
 	metrics.SubscriptionRemoved()
 
 	stats = metrics.GetStats()
 
-	if stats["active_subscribers"].(uint32) != 1 {
-		t.Error("Expected 1 active subscriber after removal")
-	}
-
-	if stats["subscriptions"].(uint32) != 2 {
-		t.Error("Total subscriptions should still be 2")
-	}
+	assert.Equal(t, uint32(1), stats["active_subscribers"].(uint32), "Expected 1 active subscriber after removal")
+	assert.Equal(t, uint32(2), stats["subscriptions"].(uint32), "Total subscriptions should still be 2")
 }
 
 func TestHandlerError(t *testing.T) {
@@ -436,13 +349,8 @@ func TestHandlerError(t *testing.T) {
 	event := NewEvent(EventConsensusError, "test", nil)
 	err := bus.Publish(event)
 
-	if err == nil {
-		t.Error("Expected error from handler")
-	}
-
-	if !strings.Contains(err.Error(), "handler error") {
-		t.Errorf("Expected 'handler error' in error, got: %v", err)
-	}
+	assert.Error(t, err, "Expected error from handler")
+	assert.Contains(t, err.Error(), "handler error", "Expected 'handler error' in error message")
 }
 
 func TestHandlerPanic(t *testing.T) {
@@ -460,17 +368,16 @@ func TestHandlerPanic(t *testing.T) {
 	// Should not panic - should be recovered
 	defer func() {
 		if r := recover(); r != nil {
-			t.Error("Panic should have been recovered")
+			assert.Fail(t, "Panic should have been recovered")
 		}
 	}()
 
-	bus.Publish(event)
+	err := bus.Publish(event)
+	require.NoError(t, err)
 
 	// Check metrics for failed delivery
 	stats := bus.metrics.GetStats()
-	if stats["failed_deliveries"].(uint64) != 1 {
-		t.Error("Failed delivery should be recorded")
-	}
+	assert.Equal(t, uint64(1), stats["failed_deliveries"].(uint64), "Failed delivery should be recorded")
 }
 
 func TestMultipleEventTypes(t *testing.T) {
@@ -490,18 +397,19 @@ func TestMultipleEventTypes(t *testing.T) {
 	// Subscribe to multiple event types
 	bus.Subscribe([]EventType{EventWorkStarted, EventWorkStopped, EventWorkCompleted}, handler)
 
-	bus.Publish(NewEvent(EventWorkStarted, "test", nil))
-	bus.Publish(NewEvent(EventWorkStopped, "test", nil))
-	bus.Publish(NewEvent(EventWorkCompleted, "test", nil))
+	err := bus.Publish(NewEvent(EventWorkStarted, "test", nil))
+	require.NoError(t, err)
+	err = bus.Publish(NewEvent(EventWorkStopped, "test", nil))
+	require.NoError(t, err)
+	err = bus.Publish(NewEvent(EventWorkCompleted, "test", nil))
+	require.NoError(t, err)
 
 	time.Sleep(50 * time.Millisecond)
 
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(receivedTypes) != 3 {
-		t.Errorf("Expected 3 events received, got %d", len(receivedTypes))
-	}
+	assert.Len(t, receivedTypes, 3, "Expected 3 events received")
 }
 
 func TestConcurrentPublish(t *testing.T) {
@@ -518,21 +426,20 @@ func TestConcurrentPublish(t *testing.T) {
 	bus.SubscribeAsync([]EventType{EventPerformanceMetric}, handler)
 
 	var wg sync.WaitGroup
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			event := NewEvent(EventPerformanceMetric, "test", nil)
-			bus.Publish(event)
+			err := bus.Publish(event)
+		require.NoError(t, err)
 		}()
 	}
 
 	wg.Wait()
 	time.Sleep(100 * time.Millisecond)
 
-	if received.Load() != 100 {
-		t.Errorf("Expected 100 events received, got %d", received.Load())
-	}
+	assert.Equal(t, int32(100), received.Load(), "Expected 100 events received")
 }
 
 func TestEventTypeConstants(t *testing.T) {
@@ -566,9 +473,7 @@ func TestEventTypeConstants(t *testing.T) {
 	}
 
 	for _, et := range eventTypes {
-		if et == "" {
-			t.Error("Event type should not be empty")
-		}
+		assert.NotEmpty(t, et, "Event type should not be empty")
 	}
 }
 
@@ -576,34 +481,18 @@ func TestGenerateEventID(t *testing.T) {
 	id1 := generateEventID()
 	id2 := generateEventID()
 
-	if id1 == "" {
-		t.Error("Event ID should not be empty")
-	}
-
-	if id1 == id2 {
-		t.Error("Event IDs should be unique")
-	}
-
-	if !strings.HasPrefix(id1, "event-") {
-		t.Error("Event ID should start with 'event-'")
-	}
+	assert.NotEmpty(t, id1, "Event ID should not be empty")
+	assert.NotEqual(t, id1, id2, "Event IDs should be unique")
+	assert.True(t, strings.HasPrefix(id1, "event-"), "Event ID should start with 'event-'")
 }
 
 func TestGenerateSubscriptionID(t *testing.T) {
 	id1 := generateSubscriptionID()
 	id2 := generateSubscriptionID()
 
-	if id1 == "" {
-		t.Error("Subscription ID should not be empty")
-	}
-
-	if id1 == id2 {
-		t.Error("Subscription IDs should be unique")
-	}
-
-	if !strings.HasPrefix(id1, "sub-") {
-		t.Error("Subscription ID should start with 'sub-'")
-	}
+	assert.NotEmpty(t, id1, "Subscription ID should not be empty")
+	assert.NotEqual(t, id1, id2, "Subscription IDs should be unique")
+	assert.True(t, strings.HasPrefix(id1, "sub-"), "Subscription ID should start with 'sub-'")
 }
 
 func TestStateChangeEvent(t *testing.T) {
@@ -614,19 +503,8 @@ func TestStateChangeEvent(t *testing.T) {
 		Reason:    "user initiated",
 	}
 
-	if sce.Component != "consensus" {
-		t.Error("Component not set correctly")
-	}
-
-	if sce.OldState != "stopped" {
-		t.Error("OldState not set correctly")
-	}
-
-	if sce.NewState != "running" {
-		t.Error("NewState not set correctly")
-	}
-
-	if sce.Reason != "user initiated" {
-		t.Error("Reason not set correctly")
-	}
+	assert.Equal(t, "consensus", sce.Component, "Component not set correctly")
+	assert.Equal(t, "stopped", sce.OldState, "OldState not set correctly")
+	assert.Equal(t, "running", sce.NewState, "NewState not set correctly")
+	assert.Equal(t, "user initiated", sce.Reason, "Reason not set correctly")
 }

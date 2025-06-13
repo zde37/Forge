@@ -8,6 +8,9 @@ import (
 // This abstraction allows different block implementations while maintaining
 // a consistent interface for consensus operations.
 type Block interface {
+	// Embed Hashable to provide standardized hashing with caching
+	Hashable
+
 	// GetIndex returns the block's position in the chain
 	GetIndex() uint64
 
@@ -16,12 +19,6 @@ type Block interface {
 
 	// GetPreviousHash returns the hash of the previous block
 	GetPreviousHash() string
-
-	// GetHash returns this block's hash
-	GetHash() string
-
-	// SetHash sets the block's hash (used after mining/consensus)
-	SetHash(hash string)
 
 	// GetData returns the block's payload data
 	GetData() []byte

@@ -27,7 +27,7 @@ const (
 // FileStorage implements a file-based storage backend
 // Uses one file per key with atomic writes
 type FileStorage struct {
-	mu      sync.RWMutex
+	mu       sync.RWMutex
 	basePath string
 	stats    interfaces.StorageStats
 }
@@ -63,6 +63,14 @@ func (s *FileStorage) Put(key []byte, value []byte) error {
 	fileName := s.keyToFileName(key)
 	filePath := filepath.Join(s.basePath, fileName)
 
+	// Check if this is a new key or an update
+	isNewKey := true
+	if info, err := os.Stat(filePath); err == nil {
+		// Existing key - subtract old size
+		s.stats.Size -= info.Size()
+		isNewKey = false
+	}
+
 	// Write to temporary file first for atomic operation
 	tmpPath := filePath + TempFileExtension
 	if err := os.WriteFile(tmpPath, value, 0644); err != nil {
@@ -77,15 +85,17 @@ func (s *FileStorage) Put(key []byte, value []byte) error {
 
 	s.stats.Writes++
 	s.stats.Size += int64(len(value))
-	s.stats.Keys++
+	if isNewKey {
+		s.stats.Keys++
+	}
 
 	return nil
 }
 
 // Get retrieves a value by key
 func (s *FileStorage) Get(key []byte) ([]byte, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	if key == nil {
 		return nil, fmt.Errorf("key cannot be nil")
@@ -164,6 +174,14 @@ func (s *FileStorage) BatchPut(items map[string][]byte) error {
 		fileName := s.keyToFileName([]byte(key))
 		filePath := filepath.Join(s.basePath, fileName)
 
+		// Check if this is a new key or an update
+		isNewKey := true
+		if info, err := os.Stat(filePath); err == nil {
+			// Existing key - subtract old size
+			s.stats.Size -= info.Size()
+			isNewKey = false
+		}
+
 		// Write to temporary file
 		tmpPath := filePath + TempFileExtension
 		if err := os.WriteFile(tmpPath, value, 0644); err != nil {
@@ -178,7 +196,9 @@ func (s *FileStorage) BatchPut(items map[string][]byte) error {
 
 		s.stats.Writes++
 		s.stats.Size += int64(len(value))
-		s.stats.Keys++
+		if isNewKey {
+			s.stats.Keys++
+		}
 	}
 
 	return nil
@@ -467,6 +487,14 @@ func (tx *fileTransaction) Commit() error {
 		fileName := tx.storage.keyToFileName([]byte(keyStr))
 		filePath := filepath.Join(tx.storage.basePath, fileName)
 
+		// Check if this is a new key or an update
+		isNewKey := true
+		if info, err := os.Stat(filePath); err == nil {
+			// Existing key - subtract old size
+			tx.storage.stats.Size -= info.Size()
+			isNewKey = false
+		}
+
 		tmpPath := filePath + TempFileExtension
 		if err := os.WriteFile(tmpPath, value, 0644); err != nil {
 			return fmt.Errorf("failed to write file: %w", err)
@@ -479,7 +507,9 @@ func (tx *fileTransaction) Commit() error {
 
 		tx.storage.stats.Writes++
 		tx.storage.stats.Size += int64(len(value))
-		tx.storage.stats.Keys++
+		if isNewKey {
+			tx.storage.stats.Keys++
+		}
 	}
 
 	tx.committed = true

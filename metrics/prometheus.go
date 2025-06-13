@@ -2,8 +2,11 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
+
+	"github.com/zde37/forge/interfaces"
 )
 
 // Prometheus type constants
@@ -17,11 +20,11 @@ const (
 
 // PrometheusExporter exports metrics in Prometheus format
 type PrometheusExporter struct {
-	collector Collector
+	collector interfaces.Collector
 }
 
 // NewPrometheusExporter creates a new Prometheus exporter
-func NewPrometheusExporter(collector Collector) *PrometheusExporter {
+func NewPrometheusExporter(collector interfaces.Collector) *PrometheusExporter {
 	return &PrometheusExporter{
 		collector: collector,
 	}
@@ -34,7 +37,7 @@ func (e *PrometheusExporter) Export() string {
 	var sb strings.Builder
 
 	// Group metrics by name
-	metricGroups := make(map[string][]Metric)
+	metricGroups := make(map[string][]interfaces.Metric)
 	for _, metric := range metrics {
 		metricGroups[metric.Name] = append(metricGroups[metric.Name], metric)
 	}
@@ -72,28 +75,28 @@ func (e *PrometheusExporter) Export() string {
 }
 
 // writeMetric writes a single metric in Prometheus format
-func (e *PrometheusExporter) writeMetric(sb *strings.Builder, metric Metric) {
+func (e *PrometheusExporter) writeMetric(sb *strings.Builder, metric interfaces.Metric) {
 	switch metric.Type {
-	case MetricTypeCounter, MetricTypeGauge:
+	case interfaces.MetricTypeCounter, interfaces.MetricTypeGauge:
 		e.writeSimpleMetric(sb, metric)
 
-	case MetricTypeHistogram:
+	case interfaces.MetricTypeHistogram:
 		e.writeHistogram(sb, metric)
 
-	case MetricTypeSummary:
+	case interfaces.MetricTypeSummary:
 		e.writeSummary(sb, metric)
 	}
 }
 
 // writeSimpleMetric writes a counter or gauge metric
-func (e *PrometheusExporter) writeSimpleMetric(sb *strings.Builder, metric Metric) {
+func (e *PrometheusExporter) writeSimpleMetric(sb *strings.Builder, metric interfaces.Metric) {
 	labels := formatLabels(metric.Labels)
 	sb.WriteString(fmt.Sprintf("%s%s %g\n", metric.Name, labels, metric.Value))
 }
 
 // writeHistogram writes a histogram metric
-func (e *PrometheusExporter) writeHistogram(sb *strings.Builder, metric Metric) {
-	data, ok := metric.Data.(*HistogramData)
+func (e *PrometheusExporter) writeHistogram(sb *strings.Builder, metric interfaces.Metric) {
+	data, ok := metric.Data.(*interfaces.HistogramData)
 	if !ok {
 		return
 	}
@@ -127,8 +130,8 @@ func (e *PrometheusExporter) writeHistogram(sb *strings.Builder, metric Metric) 
 }
 
 // writeSummary writes a summary metric
-func (e *PrometheusExporter) writeSummary(sb *strings.Builder, metric Metric) {
-	data, ok := metric.Data.(*SummaryData)
+func (e *PrometheusExporter) writeSummary(sb *strings.Builder, metric interfaces.Metric) {
+	data, ok := metric.Data.(*interfaces.SummaryData)
 	if !ok {
 		return
 	}
@@ -173,9 +176,7 @@ func formatLabels(labels map[string]string) string {
 // addLabel adds a label to a label map
 func addLabel(labels map[string]string, key, value string) map[string]string {
 	newLabels := make(map[string]string, len(labels)+1)
-	for k, v := range labels {
-		newLabels[k] = v
-	}
+	maps.Copy(newLabels, labels)
 	newLabels[key] = value
 	return newLabels
 }
@@ -189,15 +190,15 @@ func escapeString(s string) string {
 }
 
 // prometheusType converts metric type to Prometheus type
-func prometheusType(metricType MetricType) string {
+func prometheusType(metricType interfaces.MetricType) string {
 	switch metricType {
-	case MetricTypeCounter:
+	case interfaces.MetricTypeCounter:
 		return PrometheusTypeCounter
-	case MetricTypeGauge:
+	case interfaces.MetricTypeGauge:
 		return PrometheusTypeGauge
-	case MetricTypeHistogram:
+	case interfaces.MetricTypeHistogram:
 		return PrometheusTypeHistogram
-	case MetricTypeSummary:
+	case interfaces.MetricTypeSummary:
 		return PrometheusTypeSummary
 	default:
 		return PrometheusTypeUntyped

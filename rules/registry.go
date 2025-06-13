@@ -12,12 +12,12 @@ import (
 
 // RuleRegistry manages consensus rules with registration and execution
 type RuleRegistry struct {
-	mu                sync.RWMutex
-	rules             map[string]ConsensusRule
-	orderedRules      []ConsensusRule
-	stopOnFirstFail   bool
-	enabledByDefault  bool
-	metrics           *RegistryMetrics
+	mu               sync.RWMutex
+	rules            map[string]interfaces.ConsensusRule
+	orderedRules     []interfaces.ConsensusRule
+	stopOnFirstFail  bool
+	enabledByDefault bool
+	metrics          *RegistryMetrics
 }
 
 // RegistryMetrics tracks rule execution statistics
@@ -36,13 +36,13 @@ type RegistryResult struct {
 	Passed bool
 
 	// RuleResults contains individual rule results
-	RuleResults []RuleResult
+	RuleResults []interfaces.RuleResult
 
 	// Violations contains all violations that occurred
-	Violations []*RuleViolation
+	Violations []*interfaces.RuleViolation
 
 	// Responses contains recommended responses for violations
-	Responses []ViolationResponse
+	Responses []interfaces.ViolationResponse
 
 	// ExecutedRuleCount is the number of rules that were executed
 	ExecutedRuleCount int
@@ -54,8 +54,8 @@ type RegistryResult struct {
 // NewRuleRegistry creates a new rule registry
 func NewRuleRegistry() *RuleRegistry {
 	return &RuleRegistry{
-		rules:            make(map[string]ConsensusRule),
-		orderedRules:     []ConsensusRule{},
+		rules:            make(map[string]interfaces.ConsensusRule),
+		orderedRules:     []interfaces.ConsensusRule{},
 		stopOnFirstFail:  true,
 		enabledByDefault: true,
 		metrics:          NewRegistryMetrics(),
@@ -63,7 +63,7 @@ func NewRuleRegistry() *RuleRegistry {
 }
 
 // Register adds a rule to the registry
-func (r *RuleRegistry) Register(rule ConsensusRule) error {
+func (r *RuleRegistry) Register(rule interfaces.ConsensusRule) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -108,7 +108,7 @@ func (r *RuleRegistry) Unregister(name string) error {
 	delete(r.rules, name)
 
 	// Remove from ordered list
-	newOrdered := make([]ConsensusRule, 0, len(r.orderedRules)-1)
+	newOrdered := make([]interfaces.ConsensusRule, 0, len(r.orderedRules)-1)
 	for _, rule := range r.orderedRules {
 		if rule.GetName() != name {
 			newOrdered = append(newOrdered, rule)
@@ -126,7 +126,7 @@ func (r *RuleRegistry) Unregister(name string) error {
 }
 
 // GetRule retrieves a rule by name
-func (r *RuleRegistry) GetRule(name string) (ConsensusRule, bool) {
+func (r *RuleRegistry) GetRule(name string) (interfaces.ConsensusRule, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -135,22 +135,22 @@ func (r *RuleRegistry) GetRule(name string) (ConsensusRule, bool) {
 }
 
 // GetAllRules returns all registered rules
-func (r *RuleRegistry) GetAllRules() []ConsensusRule {
+func (r *RuleRegistry) GetAllRules() []interfaces.ConsensusRule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	// Return a copy
-	rules := make([]ConsensusRule, len(r.orderedRules))
+	rules := make([]interfaces.ConsensusRule, len(r.orderedRules))
 	copy(rules, r.orderedRules)
 	return rules
 }
 
 // GetEnabledRules returns all enabled rules
-func (r *RuleRegistry) GetEnabledRules() []ConsensusRule {
+func (r *RuleRegistry) GetEnabledRules() []interfaces.ConsensusRule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	enabled := make([]ConsensusRule, 0, len(r.orderedRules))
+	enabled := make([]interfaces.ConsensusRule, 0, len(r.orderedRules))
 	for _, rule := range r.orderedRules {
 		if rule.IsEnabled() {
 			enabled = append(enabled, rule)
@@ -210,16 +210,16 @@ func (r *RuleRegistry) DisableAll() {
 // Validate validates a block against all registered rules
 func (r *RuleRegistry) Validate(ctx context.Context, block interfaces.Block) RegistryResult {
 	r.mu.RLock()
-	rules := make([]ConsensusRule, len(r.orderedRules))
+	rules := make([]interfaces.ConsensusRule, len(r.orderedRules))
 	copy(rules, r.orderedRules)
 	stopOnFirstFail := r.stopOnFirstFail
 	r.mu.RUnlock()
 
 	result := RegistryResult{
 		Passed:      true,
-		RuleResults: []RuleResult{},
-		Violations:  []*RuleViolation{},
-		Responses:   []ViolationResponse{},
+		RuleResults: []interfaces.RuleResult{},
+		Violations:  []*interfaces.RuleViolation{},
+		Responses:   []interfaces.ViolationResponse{},
 	}
 
 	for _, rule := range rules {
@@ -250,7 +250,7 @@ func (r *RuleRegistry) Validate(ctx context.Context, block interfaces.Block) Reg
 
 			if ruleResult.Violation != nil {
 				result.Violations = append(result.Violations, ruleResult.Violation)
-				result.Responses = append(result.Responses, ruleResult.Violation.ToResponse())
+				result.Responses = append(result.Responses, ViolationToResponse(ruleResult.Violation))
 			}
 
 			if stopOnFirstFail {
@@ -322,8 +322,8 @@ func (r *RuleRegistry) Clear() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.rules = make(map[string]ConsensusRule)
-	r.orderedRules = []ConsensusRule{}
+	r.rules = make(map[string]interfaces.ConsensusRule)
+	r.orderedRules = []interfaces.ConsensusRule{}
 }
 
 // Count returns the number of registered rules

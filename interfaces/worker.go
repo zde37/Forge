@@ -114,43 +114,72 @@ type WorkResult interface {
 	Verify() error
 }
 
+// WorkerEventType represents the type of worker event
+type WorkerEventType string
+
+const (
+	// WorkerEventStarted is triggered when work begins
+	WorkerEventStarted WorkerEventType = "work_started"
+
+	// WorkerEventProgress is triggered for progress updates
+	WorkerEventProgress WorkerEventType = "work_progress"
+
+	// WorkerEventCompleted is triggered when work completes successfully
+	WorkerEventCompleted WorkerEventType = "work_completed"
+
+	// WorkerEventFailed is triggered when work fails
+	WorkerEventFailed WorkerEventType = "work_failed"
+
+	// WorkerEventCancelled is triggered when work is cancelled
+	WorkerEventCancelled WorkerEventType = "work_cancelled"
+
+	// WorkerEventThroughputUpdated is triggered when throughput changes
+	WorkerEventThroughputUpdated WorkerEventType = "throughput_updated"
+
+	// WorkerEventCountChanged is triggered when worker count changes
+	WorkerEventCountChanged WorkerEventType = "worker_count_changed"
+)
+
+// WorkerEvent represents an event from a worker
+type WorkerEvent struct {
+	// Type is the event type
+	Type WorkerEventType
+
+	// WorkerID is the ID of the worker that triggered the event
+	WorkerID string
+
+	// Timestamp is when the event occurred
+	Timestamp time.Time
+
+	// Data contains event-specific data
+	Data any
+}
+
 // WorkerListener defines callbacks for worker events
 type WorkerListener interface {
 	// OnWorkStarted is called when work begins
-	OnWorkStarted(jobID string)
+	// workerID identifies the worker, work is the package being processed
+	OnWorkStarted(workerID string, work WorkPackage)
 
 	// OnWorkProgress is called periodically with progress updates
-	OnWorkProgress(jobID string, progress WorkProgress)
+	// workerID identifies the worker, progress is a float64 representing progress percentage
+	OnWorkProgress(workerID string, progress float64)
 
 	// OnWorkCompleted is called when valid result is found
-	OnWorkCompleted(result WorkResult)
+	// workerID identifies the worker, result is the completed work result
+	OnWorkCompleted(workerID string, result WorkResult)
 
 	// OnWorkFailed is called when work fails
-	OnWorkFailed(jobID string, err error)
+	// workerID identifies the worker, err is the error that occurred
+	OnWorkFailed(workerID string, err error)
 
 	// OnWorkCancelled is called when work is cancelled
-	OnWorkCancelled(jobID string)
-}
+	// workerID identifies the worker that had work cancelled
+	OnWorkCancelled(workerID string)
 
-// WorkProgress represents progress information for ongoing work
-type WorkProgress struct {
-	// JobID identifies the work package
-	JobID string `json:"job_id"`
-
-	// Iterations is the number of iterations/attempts made
-	Iterations uint64 `json:"iterations"`
-
-	// Throughput is the current processing rate
-	Throughput float64 `json:"throughput"`
-
-	// ElapsedTime is how long the work has been running
-	ElapsedTime time.Duration `json:"elapsed_time"`
-
-	// EstimatedCompletion is the estimated time to completion (if calculable)
-	EstimatedCompletion *time.Duration `json:"estimated_completion,omitempty"`
-
-	// Custom progress data specific to consensus type
-	Custom map[string]any `json:"custom,omitempty"`
+	// OnThroughputUpdated is called when worker throughput changes
+	// workerID identifies the worker, throughput is the new throughput value
+	OnThroughputUpdated(workerID string, throughput float64)
 }
 
 // WorkerMetrics contains performance metrics for a worker
@@ -181,9 +210,6 @@ type WorkerMetrics struct {
 
 	// SubWorkerMetrics contains per-subworker statistics
 	SubWorkerMetrics []SubWorkerMetric `json:"sub_worker_metrics,omitempty"`
-
-	// ResourceUsage contains resource consumption metrics
-	ResourceUsage *ResourceMetrics `json:"resource_usage,omitempty"`
 }
 
 // SubWorkerMetric contains metrics for a single sub-worker/thread
@@ -221,26 +247,14 @@ const (
 	WorkerStatusStopped WorkerStatus = "stopped"
 )
 
-// ResourceMetrics contains resource consumption information
-type ResourceMetrics struct {
-	// CPUUsage is the CPU usage percentage
-	CPUUsage float64 `json:"cpu_usage,omitempty"`
-
-	// MemoryUsage is the memory usage in bytes
-	MemoryUsage uint64 `json:"memory_usage,omitempty"`
-
-	// Temperature is the hardware temperature if available
-	Temperature *float64 `json:"temperature,omitempty"`
-
-	// PowerUsage is the power consumption in watts if available
-	PowerUsage *float64 `json:"power_usage,omitempty"`
-
-	// Efficiency is the work done per watt if calculable
-	Efficiency *float64 `json:"efficiency,omitempty"`
-}
-
 // WorkerPool defines the interface for managing multiple workers
 type WorkerPool interface {
+	// Start starts the worker pool
+	Start(ctx context.Context) error
+
+	// Stop stops the worker pool
+	Stop(ctx context.Context) error
+
 	// AddWorker adds a worker to the pool
 	AddWorker(worker Worker) error
 
@@ -250,44 +264,14 @@ type WorkerPool interface {
 	// GetWorkers returns all workers in the pool
 	GetWorkers() []Worker
 
-	// DistributeWork distributes work among pool workers
-	DistributeWork(work WorkPackage) error
+	// Submit submits work to the pool
+	Submit(work WorkPackage) error
 
-	// SubmitResult processes a work result submission
-	SubmitResult(workerID string, result WorkResult) error
+	// GetResult retrieves a work result from the pool
+	GetResult(ctx context.Context) (WorkResult, error)
 
-	// GetPoolThroughput returns the combined throughput of all workers
-	GetPoolThroughput() float64
-
-	// GetPoolMetrics returns pool-wide metrics
-	GetPoolMetrics() PoolMetrics
-
-	// SetStrategy sets the work distribution strategy
-	SetStrategy(strategy DistributionStrategy)
-}
-
-// PoolMetrics contains metrics for a worker pool
-type PoolMetrics struct {
-	// TotalWorkers is the number of workers in the pool
-	TotalWorkers int `json:"total_workers"`
-
-	// ActiveWorkers is the number of currently active workers
-	ActiveWorkers int `json:"active_workers"`
-
-	// PoolThroughput is the combined throughput
-	PoolThroughput float64 `json:"pool_throughput"`
-
-	// WorkDistributed is the total work packages distributed
-	WorkDistributed uint64 `json:"work_distributed"`
-
-	// ResultsReceived is the number of results received
-	ResultsReceived uint64 `json:"results_received"`
-
-	// ValidResults is the number of valid results
-	ValidResults uint64 `json:"valid_results"`
-
-	// Efficiency is the pool's efficiency percentage
-	Efficiency float64 `json:"efficiency"`
+	// IsRunning returns whether the pool is running
+	IsRunning() bool
 }
 
 // DistributionStrategy defines how work is distributed among workers
@@ -297,12 +281,18 @@ const (
 	// StrategyRoundRobin distributes work in round-robin fashion
 	StrategyRoundRobin DistributionStrategy = "round_robin"
 
+	// StrategyLeastBusy distributes work to the least busy worker
+	StrategyLeastBusy DistributionStrategy = "least_busy"
+
+	// StrategyRandom distributes randomly
+	StrategyRandom DistributionStrategy = "random"
+
+	// StrategyBroadcast sends work to all workers
+	StrategyBroadcast DistributionStrategy = "broadcast"
+
 	// StrategyLoadBalanced distributes based on worker load
 	StrategyLoadBalanced DistributionStrategy = "load_balanced"
 
 	// StrategyPriority distributes based on worker priority/performance
 	StrategyPriority DistributionStrategy = "priority"
-
-	// StrategyRandom distributes randomly
-	StrategyRandom DistributionStrategy = "random"
 )

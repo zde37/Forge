@@ -3,19 +3,18 @@ package metrics
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/zde37/forge/interfaces"
 )
 
 func TestNewPrometheusExporter(t *testing.T) {
 	collector := NewBasicCollector()
 	exporter := NewPrometheusExporter(collector)
 
-	if exporter == nil {
-		t.Fatal("NewPrometheusExporter returned nil")
-	}
-
-	if exporter.collector == nil {
-		t.Error("Collector should not be nil")
-	}
+	require.NotNil(t, exporter, "NewPrometheusExporter returned nil")
+	assert.NotNil(t, exporter.collector, "Collector should not be nil")
 }
 
 func TestExportEmptyMetrics(t *testing.T) {
@@ -24,9 +23,7 @@ func TestExportEmptyMetrics(t *testing.T) {
 
 	output := exporter.Export()
 
-	if output != "" {
-		t.Error("Expected empty output for no metrics")
-	}
+	assert.Empty(t, output, "Expected empty output for no metrics")
 }
 
 func TestExportCounter(t *testing.T) {
@@ -37,17 +34,9 @@ func TestExportCounter(t *testing.T) {
 
 	output := exporter.Export()
 
-	if !strings.Contains(output, "# TYPE test_counter counter") {
-		t.Error("Expected counter TYPE declaration in output")
-	}
-
-	if !strings.Contains(output, "# HELP test_counter") {
-		t.Error("Expected counter HELP text in output")
-	}
-
-	if !strings.Contains(output, "test_counter 42") {
-		t.Error("Expected counter value in output")
-	}
+	assert.Contains(t, output, "# TYPE test_counter counter", "Expected counter TYPE declaration in output")
+	assert.Contains(t, output, "# HELP test_counter", "Expected counter HELP text in output")
+	assert.Contains(t, output, "test_counter 42", "Expected counter value in output")
 }
 
 func TestExportCounterWithLabels(t *testing.T) {
@@ -61,17 +50,9 @@ func TestExportCounterWithLabels(t *testing.T) {
 
 	// The current implementation stores metrics with compound keys
 	// Check that the metric name includes the label information
-	if !strings.Contains(output, "requests_total") {
-		t.Error("Expected requests_total in output")
-	}
-
-	if !strings.Contains(output, "100") {
-		t.Error("Expected value 100 in output")
-	}
-
-	if !strings.Contains(output, "# TYPE") {
-		t.Error("Expected TYPE declaration in output")
-	}
+	assert.Contains(t, output, "requests_total", "Expected requests_total in output")
+	assert.Contains(t, output, "100", "Expected value 100 in output")
+	assert.Contains(t, output, "# TYPE", "Expected TYPE declaration in output")
 }
 
 func TestExportGauge(t *testing.T) {
@@ -82,13 +63,8 @@ func TestExportGauge(t *testing.T) {
 
 	output := exporter.Export()
 
-	if !strings.Contains(output, "# TYPE memory_usage_bytes gauge") {
-		t.Error("Expected gauge TYPE declaration in output")
-	}
-
-	if !strings.Contains(output, "memory_usage_bytes 1024.5") {
-		t.Error("Expected gauge value in output")
-	}
+	assert.Contains(t, output, "# TYPE memory_usage_bytes gauge", "Expected gauge TYPE declaration in output")
+	assert.Contains(t, output, "memory_usage_bytes 1024.5", "Expected gauge value in output")
 }
 
 func TestExportHistogram(t *testing.T) {
@@ -102,39 +78,25 @@ func TestExportHistogram(t *testing.T) {
 
 	output := exporter.Export()
 
-	if !strings.Contains(output, "# TYPE request_duration histogram") {
-		t.Error("Expected histogram TYPE declaration in output")
-	}
+	assert.Contains(t, output, "# TYPE request_duration histogram", "Expected histogram TYPE declaration in output")
 
 	// Check for bucket entries
-	if !strings.Contains(output, "request_duration_bucket{le=") {
-		t.Error("Expected histogram buckets in output")
-	}
+	assert.Contains(t, output, "request_duration_bucket{le=", "Expected histogram buckets in output")
 
 	// Check for +Inf bucket
-	if !strings.Contains(output, `le="+Inf"`) {
-		t.Error("Expected +Inf bucket in output")
-	}
+	assert.Contains(t, output, `le="+Inf"`, "Expected +Inf bucket in output")
 
 	// Check for sum
-	if !strings.Contains(output, "request_duration_sum") {
-		t.Error("Expected histogram sum in output")
-	}
+	assert.Contains(t, output, "request_duration_sum", "Expected histogram sum in output")
 
 	// Check for count
-	if !strings.Contains(output, "request_duration_count") {
-		t.Error("Expected histogram count in output")
-	}
+	assert.Contains(t, output, "request_duration_count", "Expected histogram count in output")
 
 	// Verify sum value
-	if !strings.Contains(output, "request_duration_sum 2.1") {
-		t.Error("Expected histogram sum value 2.1 in output")
-	}
+	assert.Contains(t, output, "request_duration_sum 2.1", "Expected histogram sum value 2.1 in output")
 
 	// Verify count value
-	if !strings.Contains(output, "request_duration_count 3") {
-		t.Error("Expected histogram count value 3 in output")
-	}
+	assert.Contains(t, output, "request_duration_count 3", "Expected histogram count value 3 in output")
 }
 
 func TestExportHistogramWithLabels(t *testing.T) {
@@ -147,21 +109,10 @@ func TestExportHistogramWithLabels(t *testing.T) {
 	output := exporter.Export()
 
 	// Verify histogram structure is present
-	if !strings.Contains(output, "http_duration") {
-		t.Error("Expected http_duration in output")
-	}
-
-	if !strings.Contains(output, "_bucket") {
-		t.Error("Expected histogram buckets in output")
-	}
-
-	if !strings.Contains(output, "_sum") {
-		t.Error("Expected histogram sum in output")
-	}
-
-	if !strings.Contains(output, "_count") {
-		t.Error("Expected histogram count in output")
-	}
+	assert.Contains(t, output, "http_duration", "Expected http_duration in output")
+	assert.Contains(t, output, "_bucket", "Expected histogram buckets in output")
+	assert.Contains(t, output, "_sum", "Expected histogram sum in output")
+	assert.Contains(t, output, "_count", "Expected histogram count in output")
 }
 
 func TestExportSummary(t *testing.T) {
@@ -176,29 +127,19 @@ func TestExportSummary(t *testing.T) {
 
 	output := exporter.Export()
 
-	if !strings.Contains(output, "# TYPE response_time summary") {
-		t.Error("Expected summary TYPE declaration in output")
-	}
+	assert.Contains(t, output, "# TYPE response_time summary", "Expected summary TYPE declaration in output")
 
 	// Check for quantile entries
-	if !strings.Contains(output, "response_time{quantile=") {
-		t.Error("Expected summary quantiles in output")
-	}
+	assert.Contains(t, output, "response_time{quantile=", "Expected summary quantiles in output")
 
 	// Check for sum
-	if !strings.Contains(output, "response_time_sum") {
-		t.Error("Expected summary sum in output")
-	}
+	assert.Contains(t, output, "response_time_sum", "Expected summary sum in output")
 
 	// Check for count
-	if !strings.Contains(output, "response_time_count") {
-		t.Error("Expected summary count in output")
-	}
+	assert.Contains(t, output, "response_time_count", "Expected summary count in output")
 
 	// Verify count value
-	if !strings.Contains(output, "response_time_count 100") {
-		t.Error("Expected summary count value 100 in output")
-	}
+	assert.Contains(t, output, "response_time_count 100", "Expected summary count value 100 in output")
 }
 
 func TestExportSummaryQuantiles(t *testing.T) {
@@ -216,9 +157,7 @@ func TestExportSummaryQuantiles(t *testing.T) {
 	expectedQuantiles := []string{`quantile="0.5"`, `quantile="0.9"`, `quantile="0.95"`, `quantile="0.99"`}
 
 	for _, q := range expectedQuantiles {
-		if !strings.Contains(output, q) {
-			t.Errorf("Expected quantile %s in output", q)
-		}
+		assert.Contains(t, output, q, "Expected quantile in output")
 	}
 }
 
@@ -234,21 +173,10 @@ func TestExportMultipleMetrics(t *testing.T) {
 	output := exporter.Export()
 
 	// Check that all metrics are present
-	if !strings.Contains(output, "counter1") {
-		t.Error("Expected counter1 in output")
-	}
-
-	if !strings.Contains(output, "gauge1") {
-		t.Error("Expected gauge1 in output")
-	}
-
-	if !strings.Contains(output, "histogram1") {
-		t.Error("Expected histogram1 in output")
-	}
-
-	if !strings.Contains(output, "summary1") {
-		t.Error("Expected summary1 in output")
-	}
+	assert.Contains(t, output, "counter1", "Expected counter1 in output")
+	assert.Contains(t, output, "gauge1", "Expected gauge1 in output")
+	assert.Contains(t, output, "histogram1", "Expected histogram1 in output")
+	assert.Contains(t, output, "summary1", "Expected summary1 in output")
 }
 
 func TestExportMetricsAreSorted(t *testing.T) {
@@ -267,14 +195,13 @@ func TestExportMetricsAreSorted(t *testing.T) {
 	betaPos := strings.Index(output, "beta_counter")
 	zebraPos := strings.Index(output, "zebra_counter")
 
-	if alphaPos == -1 || betaPos == -1 || zebraPos == -1 {
-		t.Fatal("Not all metrics found in output")
-	}
+	require.NotEqual(t, -1, alphaPos, "alpha_counter not found in output")
+	require.NotEqual(t, -1, betaPos, "beta_counter not found in output")
+	require.NotEqual(t, -1, zebraPos, "zebra_counter not found in output")
 
 	// Verify they appear in alphabetical order
-	if alphaPos > betaPos || betaPos > zebraPos {
-		t.Error("Metrics should be sorted alphabetically")
-	}
+	assert.Less(t, alphaPos, betaPos, "alpha_counter should come before beta_counter")
+	assert.Less(t, betaPos, zebraPos, "beta_counter should come before zebra_counter")
 }
 
 func TestFormatLabels(t *testing.T) {
@@ -298,9 +225,7 @@ func TestFormatLabels(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := formatLabels(tt.labels)
-			if result != tt.expected {
-				t.Errorf("Expected %s, got %s", tt.expected, result)
-			}
+			assert.Equal(t, tt.expected, result, "Label formatting mismatch")
 		})
 	}
 }
@@ -311,23 +236,14 @@ func TestFormatLabelsMultiple(t *testing.T) {
 	result := formatLabels(labels)
 
 	// Result should have curly braces
-	if !strings.HasPrefix(result, "{") || !strings.HasSuffix(result, "}") {
-		t.Error("Result should be wrapped in curly braces")
-	}
+	assert.True(t, strings.HasPrefix(result, "{") && strings.HasSuffix(result, "}"), "Result should be wrapped in curly braces")
 
 	// Should contain both labels
-	if !strings.Contains(result, `env="prod"`) {
-		t.Error("Result should contain env label")
-	}
-
-	if !strings.Contains(result, `region="us"`) {
-		t.Error("Result should contain region label")
-	}
+	assert.Contains(t, result, `env="prod"`, "Result should contain env label")
+	assert.Contains(t, result, `region="us"`, "Result should contain region label")
 
 	// Should contain comma separator
-	if !strings.Contains(result, ",") {
-		t.Error("Result should contain comma separator")
-	}
+	assert.Contains(t, result, ",", "Result should contain comma separator")
 }
 
 func TestAddLabel(t *testing.T) {
@@ -336,22 +252,13 @@ func TestAddLabel(t *testing.T) {
 	result := addLabel(original, "key2", "value2")
 
 	// Original should not be modified
-	if len(original) != 1 {
-		t.Error("Original labels map should not be modified")
-	}
+	assert.Len(t, original, 1, "Original labels map should not be modified")
 
 	// Result should have both labels
-	if len(result) != 2 {
-		t.Errorf("Expected result to have 2 labels, got %d", len(result))
-	}
+	assert.Len(t, result, 2, "Expected result to have 2 labels")
 
-	if result["key1"] != "value1" {
-		t.Error("Result should contain original label")
-	}
-
-	if result["key2"] != "value2" {
-		t.Error("Result should contain new label")
-	}
+	assert.Equal(t, "value1", result["key1"], "Result should contain original label")
+	assert.Equal(t, "value2", result["key2"], "Result should contain new label")
 }
 
 func TestEscapeString(t *testing.T) {
@@ -390,31 +297,27 @@ func TestEscapeString(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := escapeString(tt.input)
-			if result != tt.expected {
-				t.Errorf("Expected %q, got %q", tt.expected, result)
-			}
+			assert.Equal(t, tt.expected, result, "String escaping mismatch")
 		})
 	}
 }
 
 func TestPrometheusType(t *testing.T) {
 	tests := []struct {
-		metricType MetricType
+		metricType interfaces.MetricType
 		expected   string
 	}{
-		{MetricTypeCounter, PrometheusTypeCounter},
-		{MetricTypeGauge, PrometheusTypeGauge},
-		{MetricTypeHistogram, PrometheusTypeHistogram},
-		{MetricTypeSummary, PrometheusTypeSummary},
-		{MetricType("unknown"), PrometheusTypeUntyped},
+		{interfaces.MetricTypeCounter, PrometheusTypeCounter},
+		{interfaces.MetricTypeGauge, PrometheusTypeGauge},
+		{interfaces.MetricTypeHistogram, PrometheusTypeHistogram},
+		{interfaces.MetricTypeSummary, PrometheusTypeSummary},
+		{interfaces.MetricType("unknown"), PrometheusTypeUntyped},
 	}
 
 	for _, tt := range tests {
 		t.Run(string(tt.metricType), func(t *testing.T) {
 			result := prometheusType(tt.metricType)
-			if result != tt.expected {
-				t.Errorf("Expected %s, got %s", tt.expected, result)
-			}
+			assert.Equal(t, tt.expected, result, "Prometheus type mismatch")
 		})
 	}
 }
@@ -435,22 +338,15 @@ func TestGetMetricHelp(t *testing.T) {
 
 	for _, metric := range knownMetrics {
 		help := getMetricHelp(metric)
-		if help == "" {
-			t.Errorf("Expected non-empty help text for metric %s", metric)
-		}
-
-		if help == "No description available" {
-			t.Errorf("Expected specific help text for known metric %s", metric)
-		}
+		assert.NotEmpty(t, help, "Expected non-empty help text for metric")
+		assert.NotEqual(t, "No description available", help, "Expected specific help text for known metric")
 	}
 }
 
 func TestGetMetricHelpUnknown(t *testing.T) {
 	help := getMetricHelp("unknown_metric_xyz")
 
-	if help != "No description available" {
-		t.Errorf("Expected 'No description available' for unknown metric, got %s", help)
-	}
+	assert.Equal(t, "No description available", help, "Expected 'No description available' for unknown metric")
 }
 
 func TestPrometheusTypeConstants(t *testing.T) {
@@ -463,9 +359,7 @@ func TestPrometheusTypeConstants(t *testing.T) {
 	}
 
 	for _, typeStr := range types {
-		if typeStr == "" {
-			t.Error("Prometheus type constant should not be empty")
-		}
+		assert.NotEmpty(t, typeStr, "Prometheus type constant should not be empty")
 	}
 }
 
@@ -487,9 +381,7 @@ func TestExportHistogramBucketsSorted(t *testing.T) {
 		}
 	}
 
-	if len(bucketLines) == 0 {
-		t.Fatal("Expected bucket lines in output")
-	}
+	require.NotEmpty(t, bucketLines, "Expected bucket lines in output")
 
 	// Verify buckets are in ascending order by checking le values appear in order
 	previousFound := false
@@ -498,9 +390,7 @@ func TestExportHistogramBucketsSorted(t *testing.T) {
 			previousFound = true
 		}
 		if strings.Contains(line, `le="10"`) {
-			if !previousFound {
-				t.Error("Buckets should appear in ascending order")
-			}
+			assert.True(t, previousFound, "Buckets should appear in ascending order")
 		}
 	}
 }
@@ -518,21 +408,10 @@ func TestExportHistogramCumulativeBuckets(t *testing.T) {
 	output := exporter.Export()
 
 	// Verify histogram structure
-	if !strings.Contains(output, "cumulative_test") {
-		t.Error("Expected cumulative_test in output")
-	}
-
-	if !strings.Contains(output, "_bucket") {
-		t.Error("Expected bucket entries in output")
-	}
-
-	if !strings.Contains(output, "_sum") {
-		t.Error("Expected sum in output")
-	}
-
-	if !strings.Contains(output, "_count 3") {
-		t.Error("Expected count of 3 observations in output")
-	}
+	assert.Contains(t, output, "cumulative_test", "Expected cumulative_test in output")
+	assert.Contains(t, output, "_bucket", "Expected bucket entries in output")
+	assert.Contains(t, output, "_sum", "Expected sum in output")
+	assert.Contains(t, output, "_count 3", "Expected count of 3 observations in output")
 }
 
 func TestExportSummaryWithLabels(t *testing.T) {
@@ -547,21 +426,10 @@ func TestExportSummaryWithLabels(t *testing.T) {
 	output := exporter.Export()
 
 	// Verify summary structure
-	if !strings.Contains(output, "api_latency") {
-		t.Error("Expected api_latency in output")
-	}
-
-	if !strings.Contains(output, "quantile") {
-		t.Error("Expected quantiles in output")
-	}
-
-	if !strings.Contains(output, "_sum") {
-		t.Error("Expected sum in output")
-	}
-
-	if !strings.Contains(output, "_count") {
-		t.Error("Expected count in output")
-	}
+	assert.Contains(t, output, "api_latency", "Expected api_latency in output")
+	assert.Contains(t, output, "quantile", "Expected quantiles in output")
+	assert.Contains(t, output, "_sum", "Expected sum in output")
+	assert.Contains(t, output, "_count", "Expected count in output")
 }
 
 func TestExportWithEscapedLabelValues(t *testing.T) {
@@ -575,17 +443,9 @@ func TestExportWithEscapedLabelValues(t *testing.T) {
 	output := exporter.Export()
 
 	// Verify metric is exported
-	if !strings.Contains(output, "test_escaped") {
-		t.Error("Expected test_escaped in output")
-	}
-
-	if !strings.Contains(output, "# TYPE") {
-		t.Error("Expected TYPE declaration in output")
-	}
-
-	if output == "" {
-		t.Error("Expected non-empty output")
-	}
+	assert.Contains(t, output, "test_escaped", "Expected test_escaped in output")
+	assert.Contains(t, output, "# TYPE", "Expected TYPE declaration in output")
+	assert.NotEmpty(t, output, "Expected non-empty output")
 }
 
 func TestExportCompleteFormat(t *testing.T) {
@@ -615,15 +475,7 @@ func TestExportCompleteFormat(t *testing.T) {
 		}
 	}
 
-	if !foundHelp {
-		t.Error("Expected HELP line in output")
-	}
-
-	if !foundType {
-		t.Error("Expected TYPE line in output")
-	}
-
-	if !foundValue {
-		t.Error("Expected metric value line in output")
-	}
+	assert.True(t, foundHelp, "Expected HELP line in output")
+	assert.True(t, foundType, "Expected TYPE line in output")
+	assert.True(t, foundValue, "Expected metric value line in output")
 }

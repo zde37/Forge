@@ -55,6 +55,35 @@ func (mr *MockBlockMockRecorder) Clone() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Clone", reflect.TypeOf((*MockBlock)(nil).Clone))
 }
 
+// ComputeHash mocks base method.
+func (m *MockBlock) ComputeHash() ([]byte, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ComputeHash")
+	ret0, _ := ret[0].([]byte)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ComputeHash indicates an expected call of ComputeHash.
+func (mr *MockBlockMockRecorder) ComputeHash() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ComputeHash", reflect.TypeOf((*MockBlock)(nil).ComputeHash))
+}
+
+// GetCachedHash mocks base method.
+func (m *MockBlock) GetCachedHash() []byte {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetCachedHash")
+	ret0, _ := ret[0].([]byte)
+	return ret0
+}
+
+// GetCachedHash indicates an expected call of GetCachedHash.
+func (mr *MockBlockMockRecorder) GetCachedHash() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCachedHash", reflect.TypeOf((*MockBlock)(nil).GetCachedHash))
+}
+
 // GetData mocks base method.
 func (m *MockBlock) GetData() []byte {
 	m.ctrl.T.Helper()
@@ -83,18 +112,33 @@ func (mr *MockBlockMockRecorder) GetDifficulty() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDifficulty", reflect.TypeOf((*MockBlock)(nil).GetDifficulty))
 }
 
-// GetHash mocks base method.
-func (m *MockBlock) GetHash() string {
+// GetHashAlgorithm mocks base method.
+func (m *MockBlock) GetHashAlgorithm() string {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetHash")
+	ret := m.ctrl.Call(m, "GetHashAlgorithm")
 	ret0, _ := ret[0].(string)
 	return ret0
 }
 
-// GetHash indicates an expected call of GetHash.
-func (mr *MockBlockMockRecorder) GetHash() *gomock.Call {
+// GetHashAlgorithm indicates an expected call of GetHashAlgorithm.
+func (mr *MockBlockMockRecorder) GetHashAlgorithm() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHash", reflect.TypeOf((*MockBlock)(nil).GetHash))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHashAlgorithm", reflect.TypeOf((*MockBlock)(nil).GetHashAlgorithm))
+}
+
+// GetHashableBytes mocks base method.
+func (m *MockBlock) GetHashableBytes() ([]byte, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetHashableBytes")
+	ret0, _ := ret[0].([]byte)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetHashableBytes indicates an expected call of GetHashableBytes.
+func (mr *MockBlockMockRecorder) GetHashableBytes() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHashableBytes", reflect.TypeOf((*MockBlock)(nil).GetHashableBytes))
 }
 
 // GetIndex mocks base method.
@@ -209,6 +253,18 @@ func (mr *MockBlockMockRecorder) GetTimestamp() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTimestamp", reflect.TypeOf((*MockBlock)(nil).GetTimestamp))
 }
 
+// InvalidateCache mocks base method.
+func (m *MockBlock) InvalidateCache() {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "InvalidateCache")
+}
+
+// InvalidateCache indicates an expected call of InvalidateCache.
+func (mr *MockBlockMockRecorder) InvalidateCache() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InvalidateCache", reflect.TypeOf((*MockBlock)(nil).InvalidateCache))
+}
+
 // Serialize mocks base method.
 func (m *MockBlock) Serialize() ([]byte, error) {
 	m.ctrl.T.Helper()
@@ -246,18 +302,6 @@ func (m *MockBlock) SetDifficulty(difficulty any) {
 func (mr *MockBlockMockRecorder) SetDifficulty(difficulty any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDifficulty", reflect.TypeOf((*MockBlock)(nil).SetDifficulty), difficulty)
-}
-
-// SetHash mocks base method.
-func (m *MockBlock) SetHash(hash string) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetHash", hash)
-}
-
-// SetHash indicates an expected call of SetHash.
-func (mr *MockBlockMockRecorder) SetHash(hash any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetHash", reflect.TypeOf((*MockBlock)(nil).SetHash), hash)
 }
 
 // SetMetadata mocks base method.
@@ -320,4 +364,19 @@ func (m *MockBlock) Validate() error {
 func (mr *MockBlockMockRecorder) Validate() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Validate", reflect.TypeOf((*MockBlock)(nil).Validate))
+}
+
+// Verify mocks base method.
+func (m *MockBlock) Verify(hash []byte) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Verify", hash)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Verify indicates an expected call of Verify.
+func (mr *MockBlockMockRecorder) Verify(hash any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Verify", reflect.TypeOf((*MockBlock)(nil).Verify), hash)
 }

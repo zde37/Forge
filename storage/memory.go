@@ -52,8 +52,8 @@ func (s *MemoryStorage) Put(key []byte, value []byte) error {
 
 // Get retrieves a value by key
 func (s *MemoryStorage) Get(key []byte) ([]byte, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	if key == nil {
 		return nil, fmt.Errorf("key cannot be nil")

@@ -49,6 +49,12 @@ type ValidatorStats struct {
 	AvgDuration   time.Duration
 }
 
+type validationResult struct {
+	name     string
+	result   interfaces.ValidationResult
+	duration time.Duration
+}
+
 // NewPipeline creates a new validation pipeline
 func NewPipeline(mode ExecutionMode) *Pipeline {
 	return &Pipeline{
@@ -245,11 +251,6 @@ func (p *Pipeline) executeParallel(ctx context.Context, block interfaces.Block, 
 	}
 
 	// Channel for results
-	type validationResult struct {
-		name     string
-		result   interfaces.ValidationResult
-		duration time.Duration
-	}
 	resultChan := make(chan validationResult, len(enabledValidators))
 
 	// Context for early cancellation

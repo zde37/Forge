@@ -4,51 +4,35 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/interfaces"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
 )
 
 func TestNewBaseRule(t *testing.T) {
-	validator := func(ctx context.Context, block interfaces.Block) RuleResult {
+	validator := func(ctx context.Context, block interfaces.Block) interfaces.RuleResult {
 		return NewPassedResult("test-rule")
 	}
 
 	rule := NewBaseRule("test-rule", "Test rule description", 10, validator)
 
-	if rule == nil {
-		t.Fatal("NewBaseRule returned nil")
-	}
-
-	if rule.GetName() != "test-rule" {
-		t.Errorf("Expected name 'test-rule', got '%s'", rule.GetName())
-	}
-
-	if rule.GetDescription() != "Test rule description" {
-		t.Errorf("Expected description 'Test rule description', got '%s'", rule.GetDescription())
-	}
-
-	if rule.GetPriority() != 10 {
-		t.Errorf("Expected priority 10, got %d", rule.GetPriority())
-	}
-
-	if !rule.IsEnabled() {
-		t.Error("Rule should be enabled by default")
-	}
+	require.NotNil(t, rule, "NewBaseRule returned nil")
+	assert.Equal(t, "test-rule", rule.GetName(), "Expected name 'test-rule'")
+	assert.Equal(t, "Test rule description", rule.GetDescription(), "Expected description 'Test rule description'")
+	assert.Equal(t, 10, rule.GetPriority(), "Expected priority 10")
+	assert.True(t, rule.IsEnabled(), "Rule should be enabled by default")
 }
 
 func TestBaseRuleEnableDisable(t *testing.T) {
 	rule := NewBaseRule("test-rule", "desc", 1, nil)
 
 	rule.Disable()
-	if rule.IsEnabled() {
-		t.Error("Rule should be disabled")
-	}
+	assert.False(t, rule.IsEnabled(), "Rule should be disabled")
 
 	rule.Enable()
-	if !rule.IsEnabled() {
-		t.Error("Rule should be enabled")
-	}
+	assert.True(t, rule.IsEnabled(), "Rule should be enabled")
 }
 
 func TestBaseRuleValidateDisabled(t *testing.T) {
@@ -58,9 +42,9 @@ func TestBaseRuleValidateDisabled(t *testing.T) {
 	block := mocks.NewMockBlock(ctrl)
 
 	validatorCalled := false
-	validator := func(ctx context.Context, block interfaces.Block) RuleResult {
+	validator := func(ctx context.Context, block interfaces.Block) interfaces.RuleResult {
 		validatorCalled = true
-		return NewFailedResult("test-rule", NewRuleViolation("test-rule", "should not execute", "TEST", SeverityError))
+		return NewFailedResult("test-rule", NewRuleViolation("test-rule", "should not execute", "TEST", interfaces.ViolationSeverityError))
 	}
 
 	rule := NewBaseRule("test-rule", "desc", 1, validator)
@@ -68,22 +52,13 @@ func TestBaseRuleValidateDisabled(t *testing.T) {
 
 	result := rule.Validate(context.Background(), block)
 
-	if !result.Passed {
-		t.Error("Disabled rule should pass without executing validator")
-	}
-
-	if validatorCalled {
-		t.Error("Validator should not be called when rule is disabled")
-	}
-
-	if result.RuleName != "test-rule" {
-		t.Errorf("Expected rule name 'test-rule', got '%s'", result.RuleName)
-	}
+	assert.True(t, result.Passed, "Disabled rule should pass without executing validator")
+	assert.False(t, validatorCalled, "Validator should not be called when rule is disabled")
+	assert.Equal(t, "test-rule", result.RuleName, "Expected rule name 'test-rule'")
 
 	skipped, ok := result.Metadata["skipped"]
-	if !ok || !skipped.(bool) {
-		t.Error("Result should indicate rule was skipped")
-	}
+	require.True(t, ok, "Result should have 'skipped' metadata")
+	assert.True(t, skipped.(bool), "Result should indicate rule was skipped")
 }
 
 func TestBaseRuleValidateNoValidator(t *testing.T) {
@@ -95,18 +70,11 @@ func TestBaseRuleValidateNoValidator(t *testing.T) {
 
 	result := rule.Validate(context.Background(), block)
 
-	if !result.Passed {
-		t.Error("Rule with no validator should pass")
-	}
+	assert.True(t, result.Passed, "Rule with no validator should pass")
 
 	warning, ok := result.Metadata["warning"]
-	if !ok {
-		t.Error("Result should include warning about missing validator")
-	}
-
-	if warning != "no validator function defined" {
-		t.Errorf("Expected warning about no validator, got '%v'", warning)
-	}
+	require.True(t, ok, "Result should include warning about missing validator")
+	assert.Equal(t, "no validator function defined", warning, "Expected warning about no validator")
 }
 
 func TestBaseRuleValidateWithValidator(t *testing.T) {
@@ -116,131 +84,85 @@ func TestBaseRuleValidateWithValidator(t *testing.T) {
 	block := mocks.NewMockBlock(ctrl)
 	block.EXPECT().GetIndex().Return(uint64(100)).AnyTimes()
 
-	validator := func(ctx context.Context, blk interfaces.Block) RuleResult {
-		return NewPassedResult("test-rule").WithMetadata("validated", true)
+	validator := func(ctx context.Context, blk interfaces.Block) interfaces.RuleResult {
+		result := NewPassedResult("test-rule")
+		return WithMetadata(result, "validated", true)
 	}
 
 	rule := NewBaseRule("test-rule", "desc", 1, validator)
 	result := rule.Validate(context.Background(), block)
 
-	if !result.Passed {
-		t.Error("Validator returned passed result but rule failed")
-	}
+	assert.True(t, result.Passed, "Validator returned passed result but rule failed")
 
 	validated, ok := result.Metadata["validated"]
-	if !ok || !validated.(bool) {
-		t.Error("Validator metadata not preserved")
-	}
+	require.True(t, ok, "Validator metadata should be present")
+	assert.True(t, validated.(bool), "Validator metadata not preserved")
 }
 
 func TestNewRuleViolation(t *testing.T) {
-	violation := NewRuleViolation("test-rule", "Test message", "TEST_CODE", SeverityError)
+	violation := NewRuleViolation("test-rule", "Test message", "TEST_CODE", interfaces.ViolationSeverityError)
 
-	if violation == nil {
-		t.Fatal("NewRuleViolation returned nil")
-	}
-
-	if violation.RuleName != "test-rule" {
-		t.Errorf("Expected rule name 'test-rule', got '%s'", violation.RuleName)
-	}
-
-	if violation.Message != "Test message" {
-		t.Errorf("Expected message 'Test message', got '%s'", violation.Message)
-	}
-
-	if violation.Code != "TEST_CODE" {
-		t.Errorf("Expected code 'TEST_CODE', got '%s'", violation.Code)
-	}
-
-	if violation.Severity != SeverityError {
-		t.Errorf("Expected severity %s, got %s", SeverityError, violation.Severity)
-	}
-
-	if violation.Details == nil {
-		t.Error("Details map should not be nil")
-	}
+	require.NotNil(t, violation, "NewRuleViolation returned nil")
+	assert.Equal(t, "test-rule", violation.RuleName, "Expected rule name 'test-rule'")
+	assert.Equal(t, "Test message", violation.Message, "Expected message 'Test message'")
+	assert.Equal(t, "TEST_CODE", violation.Code, "Expected code 'TEST_CODE'")
+	assert.Equal(t, interfaces.ViolationSeverityError, violation.Severity, "Expected severity Error")
+	assert.NotNil(t, violation.Details, "Details map should not be nil")
 }
 
 func TestRuleViolationWithDetail(t *testing.T) {
-	violation := NewRuleViolation("test-rule", "msg", "CODE", SeverityError).
-		WithDetail("height", 100).
-		WithDetail("hash", "abc123")
+	violation := NewRuleViolation("test-rule", "msg", "CODE", interfaces.ViolationSeverityError)
+	WithDetail(violation, "height", 100)
+	WithDetail(violation, "hash", "abc123")
 
-	if violation.Details["height"] != 100 {
-		t.Error("height detail not set")
-	}
-
-	if violation.Details["hash"] != "abc123" {
-		t.Error("hash detail not set")
-	}
+	assert.Equal(t, 100, violation.Details["height"], "height detail not set")
+	assert.Equal(t, "abc123", violation.Details["hash"], "hash detail not set")
 }
 
 func TestRuleViolationWithRemedy(t *testing.T) {
 	remedy := "Increase the block timestamp"
-	violation := NewRuleViolation("test-rule", "msg", "CODE", SeverityError).
-		WithRemedy(remedy)
+	violation := NewRuleViolation("test-rule", "msg", "CODE", interfaces.ViolationSeverityError)
+	WithRemedy(violation, remedy)
 
-	if violation.Remedy != remedy {
-		t.Errorf("Expected remedy '%s', got '%s'", remedy, violation.Remedy)
-	}
+	assert.Equal(t, remedy, violation.Remedy, "Expected remedy not set")
 }
 
 func TestRuleViolationError(t *testing.T) {
-	violation := NewRuleViolation("test-rule", "Test message", "TEST_CODE", SeverityError)
-	errorMsg := violation.Error()
+	violation := NewRuleViolation("test-rule", "Test message", "TEST_CODE", interfaces.ViolationSeverityError)
+	errorMsg := ViolationError(violation)
 
-	if errorMsg == "" {
-		t.Error("Error string should not be empty")
-	}
+	assert.NotEmpty(t, errorMsg, "Error string should not be empty")
 
 	// Check that error string contains key components
-	if !contains(errorMsg, "test-rule") {
-		t.Error("Error should contain rule name")
-	}
-
-	if !contains(errorMsg, "Test message") {
-		t.Error("Error should contain message")
-	}
-
-	if !contains(errorMsg, "TEST_CODE") {
-		t.Error("Error should contain code")
-	}
+	assert.Contains(t, errorMsg, "test-rule", "Error should contain rule name")
+	assert.Contains(t, errorMsg, "Test message", "Error should contain message")
+	assert.Contains(t, errorMsg, "TEST_CODE", "Error should contain code")
 }
 
 func TestRuleViolationToResponse(t *testing.T) {
 	tests := []struct {
-		name              string
-		severity          ViolationSeverity
-		expectedAction    ViolationAction
-		expectedReject    bool
-		expectedPenalize  bool
+		name             string
+		severity         interfaces.ViolationSeverity
+		expectedAction   interfaces.ViolationAction
+		expectedReject   bool
+		expectedPenalize bool
 	}{
-		{"critical", SeverityCritical, ActionReject, true, true},
-		{"error", SeverityError, ActionReject, true, false},
-		{"warning", SeverityWarning, ActionWarn, false, false},
-		{"info", SeverityInfo, ActionIgnore, false, false},
+		{"critical", interfaces.ViolationSeverityCritical, interfaces.ActionReject, true, true},
+		{"error", interfaces.ViolationSeverityError, interfaces.ActionReject, true, false},
+		{"warning", interfaces.ViolationSeverityWarning, interfaces.ActionWarn, false, false},
+		{"info", interfaces.ViolationSeverityInfo, interfaces.ActionIgnore, false, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			violation := NewRuleViolation("test-rule", "msg", "CODE", tt.severity)
-			response := violation.ToResponse()
+			response := ViolationToResponse(violation)
 
-			if response.Action != tt.expectedAction {
-				t.Errorf("Expected action %s, got %s", tt.expectedAction, response.Action)
-			}
+			assert.Equal(t, tt.expectedAction, response.Action, "Expected action mismatch")
+			assert.Equal(t, tt.expectedReject, response.RejectBlock, "Expected RejectBlock mismatch")
+			assert.Equal(t, tt.expectedPenalize, response.PenalizeProposer, "Expected PenalizeProposer mismatch")
 
-			if response.RejectBlock != tt.expectedReject {
-				t.Errorf("Expected RejectBlock %v, got %v", tt.expectedReject, response.RejectBlock)
-			}
-
-			if response.PenalizeProposer != tt.expectedPenalize {
-				t.Errorf("Expected PenalizeProposer %v, got %v", tt.expectedPenalize, response.PenalizeProposer)
-			}
-
-			if response.Metadata == nil {
-				t.Error("Response metadata should not be nil")
-			}
+			assert.NotNil(t, response.Metadata, "Response metadata should not be nil")
 		})
 	}
 }
@@ -248,132 +170,78 @@ func TestRuleViolationToResponse(t *testing.T) {
 func TestNewPassedResult(t *testing.T) {
 	result := NewPassedResult("test-rule")
 
-	if !result.Passed {
-		t.Error("Expected result to be passed")
-	}
-
-	if result.RuleName != "test-rule" {
-		t.Errorf("Expected rule name 'test-rule', got '%s'", result.RuleName)
-	}
-
-	if result.Metadata == nil {
-		t.Error("Metadata should not be nil")
-	}
-
-	if result.Violation != nil {
-		t.Error("Passed result should not have violation")
-	}
+	assert.True(t, result.Passed, "Expected result to be passed")
+	assert.Equal(t, "test-rule", result.RuleName, "Expected rule name 'test-rule'")
+	assert.NotNil(t, result.Metadata, "Metadata should not be nil")
+	assert.Nil(t, result.Violation, "Passed result should not have violation")
 }
 
 func TestNewFailedResult(t *testing.T) {
-	violation := NewRuleViolation("test-rule", "msg", "CODE", SeverityError)
+	violation := NewRuleViolation("test-rule", "msg", "CODE", interfaces.ViolationSeverityError)
 	result := NewFailedResult("test-rule", violation)
 
-	if result.Passed {
-		t.Error("Expected result to be failed")
-	}
-
-	if result.RuleName != "test-rule" {
-		t.Errorf("Expected rule name 'test-rule', got '%s'", result.RuleName)
-	}
-
-	if result.Violation == nil {
-		t.Error("Failed result should have violation")
-	}
-
-	if result.Violation != violation {
-		t.Error("Violation not properly set")
-	}
+	assert.False(t, result.Passed, "Expected result to be failed")
+	assert.Equal(t, "test-rule", result.RuleName, "Expected rule name 'test-rule'")
+	require.NotNil(t, result.Violation, "Failed result should have violation")
+	assert.Equal(t, violation, result.Violation, "Violation not properly set")
 }
 
 func TestRuleResultWithMetadata(t *testing.T) {
-	result := NewPassedResult("test-rule").
-		WithMetadata("key1", "value1").
-		WithMetadata("key2", 42)
+	result := NewPassedResult("test-rule")
+	result = WithMetadata(result, "key1", "value1")
+	result = WithMetadata(result, "key2", 42)
 
-	if result.Metadata["key1"] != "value1" {
-		t.Error("key1 metadata not set")
-	}
-
-	if result.Metadata["key2"] != 42 {
-		t.Error("key2 metadata not set")
-	}
+	assert.Equal(t, "value1", result.Metadata["key1"], "key1 metadata not set")
+	assert.Equal(t, 42, result.Metadata["key2"], "key2 metadata not set")
 }
 
 func TestRuleResultWithMetadataNilMap(t *testing.T) {
-	result := RuleResult{
+	result := interfaces.RuleResult{
 		Passed:   true,
 		RuleName: "test",
 		Metadata: nil,
 	}
 
-	result = result.WithMetadata("key", "value")
+	result = WithMetadata(result, "key", "value")
 
-	if result.Metadata == nil {
-		t.Error("Metadata should be initialized")
-	}
-
-	if result.Metadata["key"] != "value" {
-		t.Error("Metadata not properly set")
-	}
+	require.NotNil(t, result.Metadata, "Metadata should be initialized")
+	assert.Equal(t, "value", result.Metadata["key"], "Metadata not properly set")
 }
 
 func TestViolationSeverities(t *testing.T) {
-	severities := []ViolationSeverity{
-		SeverityCritical,
-		SeverityError,
-		SeverityWarning,
-		SeverityInfo,
+	severities := []interfaces.ViolationSeverity{
+		interfaces.ViolationSeverityCritical,
+		interfaces.ViolationSeverityError,
+		interfaces.ViolationSeverityWarning,
+		interfaces.ViolationSeverityInfo,
 	}
 
 	for _, severity := range severities {
-		if severity == "" {
-			t.Error("Severity should not be empty")
-		}
+		assert.NotEmpty(t, severity, "Severity should not be empty")
 	}
 }
 
 func TestViolationActions(t *testing.T) {
-	actions := []ViolationAction{
-		ActionReject,
-		ActionWarn,
-		ActionIgnore,
-		ActionRetry,
-		ActionPenalize,
+	actions := []interfaces.ViolationAction{
+		interfaces.ActionReject,
+		interfaces.ActionWarn,
+		interfaces.ActionIgnore,
+		interfaces.ActionRetry,
+		interfaces.ActionPenalize,
 	}
 
 	for _, action := range actions {
-		if action == "" {
-			t.Error("Action should not be empty")
-		}
+		assert.NotEmpty(t, action, "Action should not be empty")
 	}
 }
 
-func TestFluentAPIChaining(t *testing.T) {
-	violation := NewRuleViolation("test-rule", "msg", "CODE", SeverityError).
-		WithDetail("height", 100).
-		WithDetail("timestamp", 1234567890).
-		WithRemedy("Fix the timestamp")
+func TestHelperFunctions(t *testing.T) {
+	violation := NewRuleViolation("test-rule", "msg", "CODE", interfaces.ViolationSeverityError)
+	WithDetail(violation, "height", 100)
+	WithDetail(violation, "timestamp", 1234567890)
+	WithRemedy(violation, "Fix the timestamp")
 
-	if violation.Details["height"] != 100 {
-		t.Error("Fluent API didn't set height")
-	}
-
-	if violation.Details["timestamp"] != 1234567890 {
-		t.Error("Fluent API didn't set timestamp")
-	}
-
-	if violation.Remedy != "Fix the timestamp" {
-		t.Error("Fluent API didn't set remedy")
-	}
-}
-
-// Helper function
-func contains(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
+	assert.Equal(t, 100, violation.Details["height"], "WithDetail didn't set height")
+	assert.Equal(t, 1234567890, violation.Details["timestamp"], "WithDetail didn't set timestamp")
+	assert.Equal(t, "Fix the timestamp", violation.Remedy, "WithRemedy didn't set remedy")
 }

@@ -7,6 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewHookFunc(t *testing.T) {
@@ -16,25 +19,11 @@ func TestNewHookFunc(t *testing.T) {
 
 	hook := NewHookFunc("test-hook", 10, fn)
 
-	if hook == nil {
-		t.Fatal("NewHookFunc returned nil")
-	}
-
-	if hook.GetName() != "test-hook" {
-		t.Errorf("Expected name 'test-hook', got '%s'", hook.GetName())
-	}
-
-	if hook.GetPriority() != 10 {
-		t.Errorf("Expected priority 10, got %d", hook.GetPriority())
-	}
-
-	if !hook.IsEnabled() {
-		t.Error("Hook should be enabled by default")
-	}
-
-	if !hook.ContinueOnError() {
-		t.Error("Hook should continue on error by default")
-	}
+	require.NotNil(t, hook, "NewHookFunc returned nil")
+	assert.Equal(t, "test-hook", hook.GetName(), "Expected name 'test-hook'")
+	assert.Equal(t, 10, hook.GetPriority(), "Expected priority 10")
+	assert.True(t, hook.IsEnabled(), "Hook should be enabled by default")
+	assert.True(t, hook.ContinueOnError(), "Hook should continue on error by default")
 }
 
 func TestHookFuncExecute(t *testing.T) {
@@ -52,17 +41,9 @@ func TestHookFuncExecute(t *testing.T) {
 	testData := "test-data"
 	err := hook.Execute(context.Background(), testData)
 
-	if err != nil {
-		t.Errorf("Execute failed: %v", err)
-	}
-
-	if !executed.Load() {
-		t.Error("Hook function was not executed")
-	}
-
-	if receivedData != testData {
-		t.Errorf("Expected data '%v', got '%v'", testData, receivedData)
-	}
+	require.NoError(t, err, "Execute failed")
+	assert.True(t, executed.Load(), "Hook function was not executed")
+	assert.Equal(t, testData, receivedData, "Expected data mismatch")
 }
 
 func TestHookFuncExecuteError(t *testing.T) {
@@ -76,13 +57,8 @@ func TestHookFuncExecuteError(t *testing.T) {
 
 	err := hook.Execute(context.Background(), nil)
 
-	if err == nil {
-		t.Error("Expected error from hook execution")
-	}
-
-	if err != expectedErr {
-		t.Errorf("Expected error '%v', got '%v'", expectedErr, err)
-	}
+	require.Error(t, err, "Expected error from hook execution")
+	assert.Equal(t, expectedErr, err, "Expected error mismatch")
 }
 
 func TestHookFuncDisabled(t *testing.T) {
@@ -96,19 +72,11 @@ func TestHookFuncDisabled(t *testing.T) {
 	hook := NewHookFunc("test-hook", 0, fn)
 	hook.SetEnabled(false)
 
-	if hook.IsEnabled() {
-		t.Error("Hook should be disabled")
-	}
+	assert.False(t, hook.IsEnabled(), "Hook should be disabled")
 
 	err := hook.Execute(context.Background(), nil)
-
-	if err != nil {
-		t.Errorf("Execute failed: %v", err)
-	}
-
-	if executed.Load() {
-		t.Error("Disabled hook should not execute")
-	}
+	require.NoError(t, err, "Execute failed")
+	assert.False(t, executed.Load(), "Disabled hook should not execute")
 }
 
 func TestHookFuncSetEnabled(t *testing.T) {
@@ -116,33 +84,20 @@ func TestHookFuncSetEnabled(t *testing.T) {
 		return nil
 	})
 
-	if !hook.IsEnabled() {
-		t.Error("Hook should be enabled initially")
-	}
+	assert.True(t, hook.IsEnabled(), "Hook should be enabled initially")
 
 	hook.SetEnabled(false)
-
-	if hook.IsEnabled() {
-		t.Error("Hook should be disabled after SetEnabled(false)")
-	}
+	assert.False(t, hook.IsEnabled(), "Hook should be disabled after SetEnabled(false)")
 
 	hook.SetEnabled(true)
-
-	if !hook.IsEnabled() {
-		t.Error("Hook should be enabled after SetEnabled(true)")
-	}
+	assert.True(t, hook.IsEnabled(), "Hook should be enabled after SetEnabled(true)")
 }
 
 func TestNewHookManager(t *testing.T) {
 	manager := NewHookManager()
 
-	if manager == nil {
-		t.Fatal("NewHookManager returned nil")
-	}
-
-	if manager.hooks == nil {
-		t.Error("Hooks map should not be nil")
-	}
+	require.NotNil(t, manager, "NewHookManager returned nil")
+	assert.NotNil(t, manager.hooks, "Hooks map should not be nil")
 }
 
 func TestHookManagerRegister(t *testing.T) {
@@ -156,13 +111,8 @@ func TestHookManagerRegister(t *testing.T) {
 
 	hooks := manager.GetHooks(HookBeforeBlockPropose)
 
-	if len(hooks) != 1 {
-		t.Errorf("Expected 1 hook, got %d", len(hooks))
-	}
-
-	if hooks[0].GetName() != "test-hook" {
-		t.Errorf("Expected hook name 'test-hook', got '%s'", hooks[0].GetName())
-	}
+	assert.Len(t, hooks, 1, "Expected 1 hook")
+	assert.Equal(t, "test-hook", hooks[0].GetName(), "Expected hook name 'test-hook'")
 }
 
 func TestHookManagerRegisterPriority(t *testing.T) {
@@ -184,20 +134,12 @@ func TestHookManagerRegisterPriority(t *testing.T) {
 
 	hooks := manager.GetHooks(HookBeforeBlockValidate)
 
-	if len(hooks) != 3 {
-		t.Errorf("Expected 3 hooks, got %d", len(hooks))
-	}
+	assert.Len(t, hooks, 3, "Expected 3 hooks")
 
 	// Verify priority ordering (lower priority executes first)
-	if hooks[0].GetPriority() != 10 {
-		t.Errorf("First hook should have priority 10, got %d", hooks[0].GetPriority())
-	}
-	if hooks[1].GetPriority() != 20 {
-		t.Errorf("Second hook should have priority 20, got %d", hooks[1].GetPriority())
-	}
-	if hooks[2].GetPriority() != 30 {
-		t.Errorf("Third hook should have priority 30, got %d", hooks[2].GetPriority())
-	}
+	assert.Equal(t, 10, hooks[0].GetPriority(), "First hook should have priority 10")
+	assert.Equal(t, 20, hooks[1].GetPriority(), "Second hook should have priority 20")
+	assert.Equal(t, 30, hooks[2].GetPriority(), "Third hook should have priority 30")
 }
 
 func TestHookManagerUnregister(t *testing.T) {
@@ -210,14 +152,10 @@ func TestHookManagerUnregister(t *testing.T) {
 	manager.Register(HookAfterBlockAccept, hook)
 
 	err := manager.Unregister(HookAfterBlockAccept, "test-hook")
-	if err != nil {
-		t.Errorf("Unregister failed: %v", err)
-	}
+	require.NoError(t, err, "Unregister failed")
 
 	hooks := manager.GetHooks(HookAfterBlockAccept)
-	if len(hooks) != 0 {
-		t.Errorf("Expected 0 hooks after unregister, got %d", len(hooks))
-	}
+	assert.Empty(t, hooks, "Expected 0 hooks after unregister")
 }
 
 func TestHookManagerUnregisterNonExistent(t *testing.T) {
@@ -225,9 +163,7 @@ func TestHookManagerUnregisterNonExistent(t *testing.T) {
 
 	err := manager.Unregister(HookBeforeWorkStart, "non-existent")
 
-	if err == nil {
-		t.Error("Expected error when unregistering non-existent hook")
-	}
+	assert.Error(t, err, "Expected error when unregistering non-existent hook")
 }
 
 func TestHookManagerExecute(t *testing.T) {
@@ -242,13 +178,9 @@ func TestHookManagerExecute(t *testing.T) {
 	manager.Register(HookAfterWorkStop, hook)
 
 	err := manager.Execute(context.Background(), HookAfterWorkStop, nil)
-	if err != nil {
-		t.Errorf("Execute failed: %v", err)
-	}
+	require.NoError(t, err, "Execute failed")
 
-	if !executed.Load() {
-		t.Error("Hook was not executed")
-	}
+	assert.True(t, executed.Load(), "Hook was not executed")
 }
 
 func TestHookManagerExecuteMultiple(t *testing.T) {
@@ -283,27 +215,17 @@ func TestHookManagerExecuteMultiple(t *testing.T) {
 	manager.Register(HookOnSolutionFound, hook3)
 
 	err := manager.Execute(context.Background(), HookOnSolutionFound, nil)
-	if err != nil {
-		t.Errorf("Execute failed: %v", err)
-	}
+	require.NoError(t, err, "Execute failed")
 
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(executionOrder) != 3 {
-		t.Errorf("Expected 3 hooks executed, got %d", len(executionOrder))
-	}
+	assert.Len(t, executionOrder, 3, "Expected 3 hooks executed")
 
 	// Verify execution order by priority
-	if executionOrder[0] != "hook-3" {
-		t.Errorf("First hook should be hook-3, got %s", executionOrder[0])
-	}
-	if executionOrder[1] != "hook-1" {
-		t.Errorf("Second hook should be hook-1, got %s", executionOrder[1])
-	}
-	if executionOrder[2] != "hook-2" {
-		t.Errorf("Third hook should be hook-2, got %s", executionOrder[2])
-	}
+	assert.Equal(t, "hook-3", executionOrder[0], "First hook should be hook-3")
+	assert.Equal(t, "hook-1", executionOrder[1], "Second hook should be hook-1")
+	assert.Equal(t, "hook-2", executionOrder[2], "Third hook should be hook-2")
 }
 
 func TestHookManagerExecuteError(t *testing.T) {
@@ -320,9 +242,7 @@ func TestHookManagerExecuteError(t *testing.T) {
 
 	err := manager.Execute(context.Background(), HookBeforeDifficultyAdjust, nil)
 
-	if err == nil {
-		t.Error("Expected error from hook execution")
-	}
+	assert.Error(t, err, "Expected error from hook execution")
 }
 
 func TestHookManagerExecuteContinueOnError(t *testing.T) {
@@ -345,13 +265,8 @@ func TestHookManagerExecuteContinueOnError(t *testing.T) {
 
 	err := manager.Execute(context.Background(), HookAfterDifficultyAdjust, nil)
 
-	if err != nil {
-		t.Errorf("Should not return error when continueOnError is true, got: %v", err)
-	}
-
-	if !hook2Executed.Load() {
-		t.Error("Second hook should have executed despite first hook error")
-	}
+	assert.NoError(t, err, "Should not return error when continueOnError is true")
+	assert.True(t, hook2Executed.Load(), "Second hook should have executed despite first hook error")
 }
 
 func TestHookManagerExecuteDisabledHook(t *testing.T) {
@@ -367,13 +282,8 @@ func TestHookManagerExecuteDisabledHook(t *testing.T) {
 	manager.Register(HookOnValidationFailure, hook)
 
 	err := manager.Execute(context.Background(), HookOnValidationFailure, nil)
-	if err != nil {
-		t.Errorf("Execute failed: %v", err)
-	}
-
-	if executed.Load() {
-		t.Error("Disabled hook should not execute")
-	}
+	require.NoError(t, err, "Execute failed")
+	assert.False(t, executed.Load(), "Disabled hook should not execute")
 }
 
 func TestHookManagerGetHooks(t *testing.T) {
@@ -391,9 +301,7 @@ func TestHookManagerGetHooks(t *testing.T) {
 
 	hooks := manager.GetHooks(HookOnPeerConnect)
 
-	if len(hooks) != 2 {
-		t.Errorf("Expected 2 hooks, got %d", len(hooks))
-	}
+	assert.Len(t, hooks, 2, "Expected 2 hooks")
 }
 
 func TestHookManagerGetHooksEmpty(t *testing.T) {
@@ -401,13 +309,8 @@ func TestHookManagerGetHooksEmpty(t *testing.T) {
 
 	hooks := manager.GetHooks(HookOnPeerDisconnect)
 
-	if hooks == nil {
-		t.Error("GetHooks should not return nil")
-	}
-
-	if len(hooks) != 0 {
-		t.Errorf("Expected 0 hooks, got %d", len(hooks))
-	}
+	assert.NotNil(t, hooks, "GetHooks should not return nil")
+	assert.Empty(t, hooks, "Expected 0 hooks")
 }
 
 func TestHookManagerClear(t *testing.T) {
@@ -422,9 +325,7 @@ func TestHookManagerClear(t *testing.T) {
 
 	hooks := manager.GetHooks(HookOnBlockReceived)
 
-	if len(hooks) != 0 {
-		t.Errorf("Expected 0 hooks after clear, got %d", len(hooks))
-	}
+	assert.Empty(t, hooks, "Expected 0 hooks after clear")
 }
 
 func TestHookManagerClearAll(t *testing.T) {
@@ -440,15 +341,9 @@ func TestHookManagerClearAll(t *testing.T) {
 
 	manager.ClearAll()
 
-	if len(manager.GetHooks(HookOnBlockBroadcast)) != 0 {
-		t.Error("All hooks should be cleared")
-	}
-	if len(manager.GetHooks(HookBeforeValidation)) != 0 {
-		t.Error("All hooks should be cleared")
-	}
-	if len(manager.GetHooks(HookAfterValidation)) != 0 {
-		t.Error("All hooks should be cleared")
-	}
+	assert.Empty(t, manager.GetHooks(HookOnBlockBroadcast), "All hooks should be cleared")
+	assert.Empty(t, manager.GetHooks(HookBeforeValidation), "All hooks should be cleared")
+	assert.Empty(t, manager.GetHooks(HookAfterValidation), "All hooks should be cleared")
 }
 
 func TestHookManagerConcurrentRegister(t *testing.T) {
@@ -472,9 +367,7 @@ func TestHookManagerConcurrentRegister(t *testing.T) {
 
 	hooks := manager.GetHooks(HookBeforeConsensusStart)
 
-	if len(hooks) != hookCount {
-		t.Errorf("Expected %d hooks, got %d", hookCount, len(hooks))
-	}
+	assert.Len(t, hooks, hookCount, "Expected correct number of hooks")
 }
 
 func TestHookManagerConcurrentExecute(t *testing.T) {
@@ -496,15 +389,14 @@ func TestHookManagerConcurrentExecute(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			manager.Execute(context.Background(), HookAfterConsensusStart, nil)
+			err := manager.Execute(context.Background(), HookAfterConsensusStart, nil)
+			require.NoError(t, err)
 		}()
 	}
 
 	wg.Wait()
 
-	if executed.Load() != int32(execCount) {
-		t.Errorf("Expected %d executions, got %d", execCount, executed.Load())
-	}
+	assert.Equal(t, int32(execCount), executed.Load(), "Expected correct number of executions")
 }
 
 func TestHookPointConstants(t *testing.T) {
@@ -539,9 +431,7 @@ func TestHookPointConstants(t *testing.T) {
 	}
 
 	for _, hp := range hookPoints {
-		if hp == "" {
-			t.Error("Hook point should not be empty")
-		}
+		assert.NotEmpty(t, hp, "Hook point should not be empty")
 	}
 }
 
@@ -553,32 +443,19 @@ func TestHookDataStructures(t *testing.T) {
 		Data:      make(map[string]any),
 	}
 
-	if hookData.Type != HookBeforeBlockPropose {
-		t.Error("HookData type not set correctly")
-	}
-
-	if hookData.Timestamp == 0 {
-		t.Error("HookData timestamp not set")
-	}
-
-	if hookData.Data == nil {
-		t.Error("HookData data map should not be nil")
-	}
+	assert.Equal(t, HookBeforeBlockPropose, hookData.Type, "HookData type not set correctly")
+	assert.NotZero(t, hookData.Timestamp, "HookData timestamp not set")
+	assert.NotNil(t, hookData.Data, "HookData data map should not be nil")
 
 	// Test WorkerProgress
 	progress := WorkerProgress{
 		Iterations: 1000,
 		Throughput: 1500.5,
-		Elapsed:    int64(time.Second),
+		Elapsed:    time.Second,
 	}
 
-	if progress.Iterations != 1000 {
-		t.Error("WorkerProgress iterations not set")
-	}
-
-	if progress.Throughput != 1500.5 {
-		t.Error("WorkerProgress throughput not set")
-	}
+	assert.Equal(t, uint64(1000), progress.Iterations, "WorkerProgress iterations not set")
+	assert.Equal(t, 1500.5, progress.Throughput, "WorkerProgress throughput not set")
 }
 
 func TestHookFuncConcurrentEnableDisable(t *testing.T) {
@@ -628,7 +505,5 @@ func TestHookManagerContextCancellation(t *testing.T) {
 
 	err := manager.Execute(ctx, HookBeforeConsensusStop, nil)
 
-	if err == nil {
-		t.Error("Expected context cancellation error")
-	}
+	assert.Error(t, err, "Expected context cancellation error")
 }

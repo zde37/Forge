@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
 )
@@ -14,33 +16,19 @@ import (
 func TestNewBaseWorkerCreation(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
-	if worker == nil {
-		t.Fatal("NewBaseWorker returned nil")
-	}
+	require.NotNil(t, worker, "NewBaseWorker returned nil")
 
-	if worker.GetID() != "worker-1" {
-		t.Errorf("Expected ID 'worker-1', got '%s'", worker.GetID())
-	}
+	assert.Equal(t, "worker-1", worker.GetID(), "Expected ID 'worker-1'")
 
-	if worker.GetType() != "test-type" {
-		t.Errorf("Expected type 'test-type', got '%s'", worker.GetType())
-	}
+	assert.Equal(t, "test-type", worker.GetType(), "Expected type 'test-type'")
 
-	if !worker.IsEnabled() {
-		t.Error("Worker should be enabled by default")
-	}
+	assert.True(t, worker.IsEnabled(), "Worker should be enabled by default")
 
-	if worker.IsRunning() {
-		t.Error("Worker should not be running initially")
-	}
+	assert.False(t, worker.IsRunning(), "Worker should not be running initially")
 
-	if worker.metrics == nil {
-		t.Error("Metrics should not be nil")
-	}
+	assert.NotNil(t, worker.metrics, "Metrics should not be nil")
 
-	if worker.config == nil {
-		t.Error("Config should not be nil")
-	}
+	assert.NotNil(t, worker.config, "Config should not be nil")
 }
 
 func TestBaseWorkerGetID(t *testing.T) {
@@ -48,9 +36,7 @@ func TestBaseWorkerGetID(t *testing.T) {
 
 	id := worker.GetID()
 
-	if id != "test-id" {
-		t.Errorf("Expected ID 'test-id', got '%s'", id)
-	}
+	assert.Equal(t, "test-id", id, "Expected ID 'test-id'")
 }
 
 func TestBaseWorkerGetType(t *testing.T) {
@@ -58,9 +44,7 @@ func TestBaseWorkerGetType(t *testing.T) {
 
 	workerType := worker.GetType()
 
-	if workerType != "cpu-worker" {
-		t.Errorf("Expected type 'cpu-worker', got '%s'", workerType)
-	}
+	assert.Equal(t, "cpu-worker", workerType, "Expected type 'cpu-worker'")
 }
 
 func TestBaseWorkerEnable(t *testing.T) {
@@ -68,69 +52,51 @@ func TestBaseWorkerEnable(t *testing.T) {
 
 	worker.Disable()
 
-	if worker.IsEnabled() {
-		t.Error("Worker should be disabled")
-	}
+	assert.False(t, worker.IsEnabled(), "Worker should be disabled")
 
 	worker.Enable()
 
-	if !worker.IsEnabled() {
-		t.Error("Worker should be enabled after Enable()")
-	}
+	assert.True(t, worker.IsEnabled(), "Worker should be enabled after Enable()")
 }
 
 func TestBaseWorkerDisable(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
-	if !worker.IsEnabled() {
-		t.Error("Worker should be enabled initially")
-	}
+	assert.True(t, worker.IsEnabled(), "Worker should be enabled initially")
 
 	worker.Disable()
 
-	if worker.IsEnabled() {
-		t.Error("Worker should be disabled after Disable()")
-	}
+	assert.False(t, worker.IsEnabled(), "Worker should be disabled after Disable()")
 }
 
 func TestBaseWorkerStart(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
 	err := worker.Start(context.Background())
-	if err != nil {
-		t.Errorf("Start failed: %v", err)
-	}
+	require.NoError(t, err, "Start failed")
 
-	if !worker.IsRunning() {
-		t.Error("Worker should be running after Start()")
-	}
+	assert.True(t, worker.IsRunning(), "Worker should be running after Start()")
 }
 
 func TestBaseWorkerStartAlreadyRunning(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	err := worker.Start(context.Background())
 
-	if err == nil {
-		t.Error("Expected error when starting already running worker")
-	}
+	require.Error(t, err, "Expected error when starting already running worker")
 }
 
 func TestBaseWorkerStop(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	err := worker.Stop()
-	if err != nil {
-		t.Errorf("Stop failed: %v", err)
-	}
+	require.NoError(t, err, "Stop should not fail")
 
-	if worker.IsRunning() {
-		t.Error("Worker should not be running after Stop()")
-	}
+	assert.False(t, worker.IsRunning(), "Worker should not be running after Stop()")
 }
 
 func TestBaseWorkerStopNotRunning(t *testing.T) {
@@ -138,29 +104,21 @@ func TestBaseWorkerStopNotRunning(t *testing.T) {
 
 	err := worker.Stop()
 
-	if err == nil {
-		t.Error("Expected error when stopping non-running worker")
-	}
+	assert.Error(t, err, "Expected error when stopping non-running worker")
 }
 
 func TestBaseWorkerIsRunning(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
 
-	if worker.IsRunning() {
-		t.Error("Worker should not be running initially")
-	}
+	assert.False(t, worker.IsRunning(), "Worker should not be running initially")
 
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
-	if !worker.IsRunning() {
-		t.Error("Worker should be running after Start()")
-	}
+	assert.True(t, worker.IsRunning(), "Worker should be running after Start()")
 
-	worker.Stop()
+	require.NoError(t, worker.Stop())
 
-	if worker.IsRunning() {
-		t.Error("Worker should not be running after Stop()")
-	}
+	assert.False(t, worker.IsRunning(), "Worker should not be running after Stop()")
 }
 
 func TestBaseWorkerConfigure(t *testing.T) {
@@ -173,18 +131,12 @@ func TestBaseWorkerConfigure(t *testing.T) {
 	}
 
 	err := worker.Configure(config)
-	if err != nil {
-		t.Errorf("Configure failed: %v", err)
-	}
+	require.NoError(t, err, "Configure failed")
 
 	value, exists := worker.GetConfig("threads")
-	if !exists {
-		t.Error("Config key 'threads' should exist")
-	}
+	assert.True(t, exists, "Config key 'threads' should exist")
 
-	if value != 4 {
-		t.Errorf("Expected threads value 4, got %v", value)
-	}
+	assert.Equal(t, 4, value, "Expected threads value 4")
 }
 
 func TestBaseWorkerGetConfig(t *testing.T) {
@@ -195,21 +147,15 @@ func TestBaseWorkerGetConfig(t *testing.T) {
 		"key2": 42,
 	}
 
-	worker.Configure(config)
+	require.NoError(t, worker.Configure(config))
 
 	value, exists := worker.GetConfig("key1")
-	if !exists {
-		t.Error("Config key 'key1' should exist")
-	}
+	assert.True(t, exists, "Config key 'key1' should exist")
 
-	if value != "value1" {
-		t.Errorf("Expected 'value1', got '%v'", value)
-	}
+	assert.Equal(t, "value1", value, "Expected 'value1'")
 
 	_, exists = worker.GetConfig("non-existent")
-	if exists {
-		t.Error("Non-existent key should return exists=false")
-	}
+	assert.False(t, exists, "Non-existent key should return exists=false")
 }
 
 func TestBaseWorkerProcess(t *testing.T) {
@@ -217,10 +163,10 @@ func TestBaseWorkerProcess(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	mockBlock := mocks.NewMockBlock(ctrl)
-	mockBlock.EXPECT().GetHash().Return("test-hash").AnyTimes()
+	mockBlock.EXPECT().ComputeHash().Return([]byte("test-hash"), nil).AnyTimes()
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 	mockWork.EXPECT().GetJobID().Return("job-1").AnyTimes()
@@ -228,21 +174,13 @@ func TestBaseWorkerProcess(t *testing.T) {
 
 	result, err := worker.Process(context.Background(), mockWork)
 
-	if err != nil {
-		t.Errorf("Process failed: %v", err)
-	}
+	require.NoError(t, err, "Process failed")
 
-	if result == nil {
-		t.Error("Result should not be nil")
-	}
+	require.NotNil(t, result, "Result should not be nil")
 
-	if result.GetJobID() != "job-1" {
-		t.Errorf("Expected job ID 'job-1', got '%s'", result.GetJobID())
-	}
+	assert.Equal(t, "job-1", result.GetJobID(), "Expected job ID 'job-1'")
 
-	if result.GetWorkerID() != "worker-1" {
-		t.Errorf("Expected worker ID 'worker-1', got '%s'", result.GetWorkerID())
-	}
+	assert.Equal(t, "worker-1", result.GetWorkerID(), "Expected worker ID 'worker-1'")
 }
 
 func TestBaseWorkerProcessDisabled(t *testing.T) {
@@ -250,16 +188,14 @@ func TestBaseWorkerProcessDisabled(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 	worker.Disable()
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 
 	_, err := worker.Process(context.Background(), mockWork)
 
-	if err == nil {
-		t.Error("Expected error when processing with disabled worker")
-	}
+	assert.Error(t, err, "Expected error when processing with disabled worker")
 }
 
 func TestBaseWorkerProcessNotRunning(t *testing.T) {
@@ -272,9 +208,7 @@ func TestBaseWorkerProcessNotRunning(t *testing.T) {
 
 	_, err := worker.Process(context.Background(), mockWork)
 
-	if err == nil {
-		t.Error("Expected error when processing with non-running worker")
-	}
+	assert.Error(t, err, "Expected error when processing with non-running worker")
 }
 
 func TestBaseWorkerProcessContextCancellation(t *testing.T) {
@@ -282,7 +216,7 @@ func TestBaseWorkerProcessContextCancellation(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 
@@ -291,13 +225,9 @@ func TestBaseWorkerProcessContextCancellation(t *testing.T) {
 
 	_, err := worker.Process(ctx, mockWork)
 
-	if err == nil {
-		t.Error("Expected context cancellation error")
-	}
+	assert.Error(t, err, "Expected context cancellation error")
 
-	if err != context.Canceled {
-		t.Errorf("Expected context.Canceled error, got %v", err)
-	}
+	assert.Equal(t, context.Canceled, err, "Expected context.Canceled error")
 }
 
 func TestBaseWorkerGetMetrics(t *testing.T) {
@@ -305,32 +235,31 @@ func TestBaseWorkerGetMetrics(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	mockBlock := mocks.NewMockBlock(ctrl)
-	mockBlock.EXPECT().GetHash().Return("test-hash").AnyTimes()
+	mockBlock.EXPECT().ComputeHash().Return([]byte("test-hash"), nil).AnyTimes()
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 	mockWork.EXPECT().GetJobID().Return("job-1").AnyTimes()
 	mockWork.EXPECT().GetBlockTemplate().Return(mockBlock).AnyTimes()
 
 	// Process some work
-	worker.Process(context.Background(), mockWork)
-	worker.Process(context.Background(), mockWork)
+	result1, err := worker.Process(context.Background(), mockWork)
+	require.NoError(t, err)
+	require.NotNil(t, result1)
+
+	result2, err := worker.Process(context.Background(), mockWork)
+	require.NoError(t, err)
+	require.NotNil(t, result2)
 
 	metrics := worker.GetMetrics()
 
-	if metrics.TotalIterations != 2 {
-		t.Errorf("Expected 2 total iterations, got %d", metrics.TotalIterations)
-	}
+	assert.Equal(t, uint64(2), metrics.TotalIterations, "Expected 2 total iterations")
 
-	if metrics.SuccessfulResults != 2 {
-		t.Errorf("Expected 2 successful results, got %d", metrics.SuccessfulResults)
-	}
+	assert.Equal(t, uint64(2), metrics.SuccessfulResults, "Expected 2 successful results")
 
-	if metrics.FailedAttempts != 0 {
-		t.Errorf("Expected 0 failed attempts, got %d", metrics.FailedAttempts)
-	}
+	assert.Equal(t, uint64(0), metrics.FailedAttempts, "Expected 0 failed attempts")
 }
 
 func TestBaseWorkerReset(t *testing.T) {
@@ -338,39 +267,38 @@ func TestBaseWorkerReset(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	mockBlock := mocks.NewMockBlock(ctrl)
-	mockBlock.EXPECT().GetHash().Return("test-hash").AnyTimes()
+	mockBlock.EXPECT().ComputeHash().Return([]byte("test-hash"), nil).AnyTimes()
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 	mockWork.EXPECT().GetJobID().Return("job-1").AnyTimes()
 	mockWork.EXPECT().GetBlockTemplate().Return(mockBlock).AnyTimes()
 
 	// Process some work
-	worker.Process(context.Background(), mockWork)
-	worker.Process(context.Background(), mockWork)
+	result1, err := worker.Process(context.Background(), mockWork)
+	require.NoError(t, err)
+	require.NotNil(t, result1)
+
+	result2, err := worker.Process(context.Background(), mockWork)
+	require.NoError(t, err)
+	require.NotNil(t, result2)
 
 	worker.Reset()
 
 	metrics := worker.GetMetrics()
 
-	if metrics.TotalIterations != 0 {
-		t.Errorf("Expected 0 total iterations after reset, got %d", metrics.TotalIterations)
-	}
+	assert.Equal(t, uint64(0), metrics.TotalIterations, "Expected 0 total iterations after reset")
 
-	if metrics.SuccessfulResults != 0 {
-		t.Errorf("Expected 0 successful results after reset, got %d", metrics.SuccessfulResults)
-	}
+	assert.Equal(t, uint64(0), metrics.SuccessfulResults, "Expected 0 successful results after reset")
 
-	if metrics.FailedAttempts != 0 {
-		t.Errorf("Expected 0 failed attempts after reset, got %d", metrics.FailedAttempts)
-	}
+	assert.Equal(t, uint64(0), metrics.FailedAttempts, "Expected 0 failed attempts after reset")
 }
 
 func TestBaseWorkerConcurrentAccess(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	// Use real BasicWorkPackage instead of mocks for concurrent testing
 	// to avoid gomock contention issues
@@ -391,7 +319,9 @@ func TestBaseWorkerConcurrentAccess(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			worker.Process(context.Background(), workPackages[idx])
+			result, err := worker.Process(context.Background(), workPackages[idx])
+			assert.NoError(t, err)
+			assert.NotNil(t, result)
 		}(i)
 	}
 
@@ -422,7 +352,8 @@ func TestBaseWorkerConcurrentAccess(t *testing.T) {
 		wg.Add(2)
 		go func(idx int) {
 			defer wg.Done()
-			worker.Configure(map[string]any{fmt.Sprintf("key%d", idx): idx})
+			err := worker.Configure(map[string]any{fmt.Sprintf("key%d", idx): idx})
+			assert.NoError(t, err)
 		}(i)
 		go func(idx int) {
 			defer wg.Done()
@@ -434,9 +365,7 @@ func TestBaseWorkerConcurrentAccess(t *testing.T) {
 
 	// Verify worker is still functional after concurrent access
 	metrics := worker.GetMetrics()
-	if metrics.TotalIterations == 0 {
-		t.Error("Expected some iterations to have been processed")
-	}
+	assert.NotEqual(t, uint64(0), metrics.TotalIterations, "Expected some iterations to have been processed")
 
 	// Should not panic or deadlock
 }
@@ -449,29 +378,17 @@ func TestNewBasicWorkResult(t *testing.T) {
 
 	result := NewBasicWorkResult("job-1", "worker-1", mockBlock)
 
-	if result == nil {
-		t.Fatal("NewBasicWorkResult returned nil")
-	}
+	require.NotNil(t, result, "NewBasicWorkResult returned nil")
 
-	if result.GetJobID() != "job-1" {
-		t.Errorf("Expected job ID 'job-1', got '%s'", result.GetJobID())
-	}
+	assert.Equal(t, "job-1", result.GetJobID(), "Expected job ID 'job-1'")
 
-	if result.GetWorkerID() != "worker-1" {
-		t.Errorf("Expected worker ID 'worker-1', got '%s'", result.GetWorkerID())
-	}
+	assert.Equal(t, "worker-1", result.GetWorkerID(), "Expected worker ID 'worker-1'")
 
-	if result.GetBlock() != mockBlock {
-		t.Error("Block not set correctly")
-	}
+	assert.Equal(t, mockBlock, result.GetBlock(), "Block not set correctly")
 
-	if result.GetTimestamp().IsZero() {
-		t.Error("Timestamp should be set")
-	}
+	assert.False(t, result.GetTimestamp().IsZero(), "Timestamp should be set")
 
-	if result.GetMetadata() == nil {
-		t.Error("Metadata should not be nil")
-	}
+	assert.NotNil(t, result.GetMetadata(), "Metadata should not be nil")
 }
 
 func TestBasicWorkResultGetBlock(t *testing.T) {
@@ -484,9 +401,7 @@ func TestBasicWorkResultGetBlock(t *testing.T) {
 
 	block := result.GetBlock()
 
-	if block != mockBlock {
-		t.Error("GetBlock did not return expected block")
-	}
+	assert.Equal(t, mockBlock, block, "GetBlock did not return expected block")
 }
 
 func TestBasicWorkResultProof(t *testing.T) {
@@ -497,16 +412,12 @@ func TestBasicWorkResultProof(t *testing.T) {
 
 	result := NewBasicWorkResult("job-1", "worker-1", mockBlock)
 
-	if result.GetProof() != nil {
-		t.Error("Proof should be nil initially")
-	}
+	assert.Nil(t, result.GetProof(), "Proof should be nil initially")
 
 	proof := []byte("test-proof")
 	result.SetProof(proof)
 
-	if string(result.GetProof()) != string(proof) {
-		t.Error("Proof not set correctly")
-	}
+	assert.Equal(t, proof, result.GetProof(), "Proof not set correctly")
 }
 
 func TestBasicWorkResultMetadata(t *testing.T) {
@@ -522,13 +433,9 @@ func TestBasicWorkResultMetadata(t *testing.T) {
 
 	metadata := result.GetMetadata()
 
-	if metadata["key1"] != "value1" {
-		t.Error("Metadata key1 not set correctly")
-	}
+	assert.Equal(t, "value1", metadata["key1"], "Metadata key1 not set correctly")
 
-	if metadata["key2"] != 42 {
-		t.Error("Metadata key2 not set correctly")
-	}
+	assert.Equal(t, 42, metadata["key2"], "Metadata key2 not set correctly")
 }
 
 func TestBasicWorkResultDuration(t *testing.T) {
@@ -539,16 +446,12 @@ func TestBasicWorkResultDuration(t *testing.T) {
 
 	result := NewBasicWorkResult("job-1", "worker-1", mockBlock)
 
-	if result.GetDuration() != 0 {
-		t.Error("Duration should be 0 initially")
-	}
+	assert.Equal(t, time.Duration(0), result.GetDuration(), "Duration should be 0 initially")
 
 	duration := 500 * time.Millisecond
 	result.SetDuration(duration)
 
-	if result.GetDuration() != duration {
-		t.Error("Duration not set correctly")
-	}
+	assert.Equal(t, duration, result.GetDuration(), "Duration not set correctly")
 }
 
 func TestBasicWorkResultThroughput(t *testing.T) {
@@ -559,16 +462,12 @@ func TestBasicWorkResultThroughput(t *testing.T) {
 
 	result := NewBasicWorkResult("job-1", "worker-1", mockBlock)
 
-	if result.GetThroughput() != 0.0 {
-		t.Error("Throughput should be 0 initially")
-	}
+	assert.Equal(t, 0.0, result.GetThroughput(), "Throughput should be 0 initially")
 
 	throughput := 1500.5
 	result.SetThroughput(throughput)
 
-	if result.GetThroughput() != throughput {
-		t.Error("Throughput not set correctly")
-	}
+	assert.Equal(t, throughput, result.GetThroughput(), "Throughput not set correctly")
 }
 
 func TestBasicWorkResultVerify(t *testing.T) {
@@ -581,9 +480,7 @@ func TestBasicWorkResultVerify(t *testing.T) {
 
 	err := result.Verify()
 
-	if err != nil {
-		t.Errorf("Verify failed: %v", err)
-	}
+	assert.NoError(t, err, "Verify failed")
 }
 
 func TestBasicWorkResultVerifyNilBlock(t *testing.T) {
@@ -591,42 +488,26 @@ func TestBasicWorkResultVerifyNilBlock(t *testing.T) {
 
 	err := result.Verify()
 
-	if err == nil {
-		t.Error("Expected error when verifying result with nil block")
-	}
+	assert.Error(t, err, "Expected error when verifying result with nil block")
 }
 
 func TestNewBasicWorkPackage(t *testing.T) {
 	data := []byte("test-data")
 	pkg := NewBasicWorkPackage("job-1", "work-type-1", data)
 
-	if pkg == nil {
-		t.Fatal("NewBasicWorkPackage returned nil")
-	}
+	require.NotNil(t, pkg, "NewBasicWorkPackage returned nil")
 
-	if pkg.GetJobID() != "job-1" {
-		t.Errorf("Expected job ID 'job-1', got '%s'", pkg.GetJobID())
-	}
+	assert.Equal(t, "job-1", pkg.GetJobID(), "Expected job ID 'job-1'")
 
-	if pkg.GetWorkType() != "work-type-1" {
-		t.Errorf("Expected work type 'work-type-1', got '%s'", pkg.GetWorkType())
-	}
+	assert.Equal(t, "work-type-1", pkg.GetWorkType(), "Expected work type 'work-type-1'")
 
-	if string(pkg.GetData()) != string(data) {
-		t.Error("Data not set correctly")
-	}
+	assert.Equal(t, data, pkg.GetData(), "Data not set correctly")
 
-	if pkg.GetMetadata() == nil {
-		t.Error("Metadata should not be nil")
-	}
+	assert.NotNil(t, pkg.GetMetadata(), "Metadata should not be nil")
 
-	if pkg.GetPriority() != 0 {
-		t.Errorf("Expected priority 0, got %d", pkg.GetPriority())
-	}
+	assert.Equal(t, 0, pkg.GetPriority(), "Expected priority 0")
 
-	if pkg.maxRetries != 3 {
-		t.Errorf("Expected max retries 3, got %d", pkg.maxRetries)
-	}
+	assert.Equal(t, 3, pkg.maxRetries, "Expected max retries 3")
 }
 
 func TestBasicWorkPackageGetData(t *testing.T) {
@@ -635,9 +516,7 @@ func TestBasicWorkPackageGetData(t *testing.T) {
 
 	retrievedData := pkg.GetData()
 
-	if string(retrievedData) != string(data) {
-		t.Error("GetData did not return expected data")
-	}
+	assert.Equal(t, data, retrievedData, "GetData did not return expected data")
 }
 
 func TestBasicWorkPackageMetadata(t *testing.T) {
@@ -648,77 +527,53 @@ func TestBasicWorkPackageMetadata(t *testing.T) {
 
 	metadata := pkg.GetMetadata()
 
-	if metadata["key1"] != "value1" {
-		t.Error("Metadata key1 not set correctly")
-	}
+	assert.Equal(t, "value1", metadata["key1"], "Metadata key1 not set correctly")
 
-	if metadata["key2"] != 100 {
-		t.Error("Metadata key2 not set correctly")
-	}
+	assert.Equal(t, 100, metadata["key2"], "Metadata key2 not set correctly")
 }
 
 func TestBasicWorkPackagePriority(t *testing.T) {
 	pkg := NewBasicWorkPackage("job-1", "work-type-1", []byte("data"))
 
-	if pkg.GetPriority() != 0 {
-		t.Error("Priority should be 0 initially")
-	}
+	assert.Equal(t, 0, pkg.GetPriority(), "Priority should be 0 initially")
 
 	pkg.SetPriority(10)
 
-	if pkg.GetPriority() != 10 {
-		t.Error("Priority not set correctly")
-	}
+	assert.Equal(t, 10, pkg.GetPriority(), "Priority not set correctly")
 }
 
 func TestBasicWorkPackageDeadline(t *testing.T) {
 	pkg := NewBasicWorkPackage("job-1", "work-type-1", []byte("data"))
 
-	if !pkg.GetDeadline().IsZero() {
-		t.Error("Deadline should be zero initially")
-	}
+	assert.True(t, pkg.GetDeadline().IsZero(), "Deadline should be zero initially")
 
 	deadline := time.Now().Add(time.Hour)
 	pkg.SetDeadline(deadline)
 
-	if !pkg.GetDeadline().Equal(deadline) {
-		t.Error("Deadline not set correctly")
-	}
+	assert.True(t, pkg.GetDeadline().Equal(deadline), "Deadline not set correctly")
 }
 
 func TestBasicWorkPackageRetry(t *testing.T) {
 	pkg := NewBasicWorkPackage("job-1", "work-type-1", []byte("data"))
 
-	if pkg.GetRetryCount() != 0 {
-		t.Error("Retry count should be 0 initially")
-	}
+	assert.Equal(t, 0, pkg.GetRetryCount(), "Retry count should be 0 initially")
 
-	if !pkg.CanRetry() {
-		t.Error("Should be able to retry initially")
-	}
+	assert.True(t, pkg.CanRetry(), "Should be able to retry initially")
 
 	pkg.IncrementRetry()
 
-	if pkg.GetRetryCount() != 1 {
-		t.Error("Retry count should be 1 after increment")
-	}
+	assert.Equal(t, 1, pkg.GetRetryCount(), "Retry count should be 1 after increment")
 
 	pkg.IncrementRetry()
 	pkg.IncrementRetry()
 
-	if pkg.GetRetryCount() != 3 {
-		t.Error("Retry count should be 3")
-	}
+	assert.Equal(t, 3, pkg.GetRetryCount(), "Retry count should be 3")
 
-	if pkg.CanRetry() {
-		t.Error("Should not be able to retry after max retries")
-	}
+	assert.False(t, pkg.CanRetry(), "Should not be able to retry after max retries")
 
 	pkg.IncrementRetry()
 
-	if pkg.GetRetryCount() != 4 {
-		t.Error("Retry count should still increment beyond max")
-	}
+	assert.Equal(t, 4, pkg.GetRetryCount(), "Retry count should still increment beyond max")
 }
 
 func TestBaseWorkerMetricsCalculation(t *testing.T) {
@@ -726,10 +581,10 @@ func TestBaseWorkerMetricsCalculation(t *testing.T) {
 	defer ctrl.Finish()
 
 	worker := NewBaseWorker("worker-1", "test-type")
-	worker.Start(context.Background())
+	require.NoError(t, worker.Start(context.Background()))
 
 	mockBlock := mocks.NewMockBlock(ctrl)
-	mockBlock.EXPECT().GetHash().Return("test-hash").AnyTimes()
+	mockBlock.EXPECT().ComputeHash().Return([]byte("test-hash"), nil).AnyTimes()
 
 	mockWork := mocks.NewMockWorkPackage(ctrl)
 	mockWork.EXPECT().GetJobID().Return("job-1").AnyTimes()
@@ -737,16 +592,14 @@ func TestBaseWorkerMetricsCalculation(t *testing.T) {
 
 	// Process multiple jobs
 	for i := 0; i < 10; i++ {
-		worker.Process(context.Background(), mockWork)
+		result, err := worker.Process(context.Background(), mockWork)
+		require.NoError(t, err)
+		require.NotNil(t, result)
 	}
 
 	metrics := worker.GetMetrics()
 
-	if metrics.TotalIterations != 10 {
-		t.Errorf("Expected 10 total iterations, got %d", metrics.TotalIterations)
-	}
+	assert.Equal(t, uint64(10), metrics.TotalIterations, "Expected 10 total iterations")
 
-	if metrics.CurrentThroughput <= 0 {
-		t.Error("Throughput should be greater than 0")
-	}
+	assert.Greater(t, metrics.CurrentThroughput, 0.0, "Throughput should be greater than 0")
 }

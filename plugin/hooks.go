@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/zde37/forge/interfaces"
+	"slices"
 )
 
 // HookPoint defines where hooks can be attached in the consensus flow
@@ -19,59 +21,38 @@ const (
 	HookAfterConsensusStop   HookPoint = "after_consensus_stop"
 
 	// Block processing hooks
-	HookBeforeBlockPropose   HookPoint = "before_block_propose"
-	HookAfterBlockPropose    HookPoint = "after_block_propose"
-	HookBeforeBlockValidate  HookPoint = "before_block_validate"
-	HookAfterBlockValidate   HookPoint = "after_block_validate"
-	HookBeforeBlockAccept    HookPoint = "before_block_accept"
-	HookAfterBlockAccept     HookPoint = "after_block_accept"
-	HookBeforeBlockReject    HookPoint = "before_block_reject"
-	HookAfterBlockReject     HookPoint = "after_block_reject"
+	HookBeforeBlockPropose  HookPoint = "before_block_propose"
+	HookAfterBlockPropose   HookPoint = "after_block_propose"
+	HookBeforeBlockValidate HookPoint = "before_block_validate"
+	HookAfterBlockValidate  HookPoint = "after_block_validate"
+	HookBeforeBlockAccept   HookPoint = "before_block_accept"
+	HookAfterBlockAccept    HookPoint = "after_block_accept"
+	HookBeforeBlockReject   HookPoint = "before_block_reject"
+	HookAfterBlockReject    HookPoint = "after_block_reject"
 
 	// Worker hooks (consensus work processing)
-	HookBeforeWorkStart      HookPoint = "before_work_start"
-	HookAfterWorkStart       HookPoint = "after_work_start"
-	HookBeforeWorkStop       HookPoint = "before_work_stop"
-	HookAfterWorkStop        HookPoint = "after_work_stop"
-	HookOnSolutionFound      HookPoint = "on_solution_found"
-	HookOnWorkProgress       HookPoint = "on_work_progress"
+	HookBeforeWorkStart HookPoint = "before_work_start"
+	HookAfterWorkStart  HookPoint = "after_work_start"
+	HookBeforeWorkStop  HookPoint = "before_work_stop"
+	HookAfterWorkStop   HookPoint = "after_work_stop"
+	HookOnSolutionFound HookPoint = "on_solution_found"
+	HookOnWorkProgress  HookPoint = "on_work_progress"
 
 	// Difficulty adjustment hooks
 	HookBeforeDifficultyAdjust HookPoint = "before_difficulty_adjust"
 	HookAfterDifficultyAdjust  HookPoint = "after_difficulty_adjust"
 
 	// Validation hooks
-	HookBeforeValidation     HookPoint = "before_validation"
-	HookAfterValidation      HookPoint = "after_validation"
-	HookOnValidationFailure  HookPoint = "on_validation_failure"
+	HookBeforeValidation    HookPoint = "before_validation"
+	HookAfterValidation     HookPoint = "after_validation"
+	HookOnValidationFailure HookPoint = "on_validation_failure"
 
 	// Network hooks
-	HookOnPeerConnect        HookPoint = "on_peer_connect"
-	HookOnPeerDisconnect     HookPoint = "on_peer_disconnect"
-	HookOnBlockReceived      HookPoint = "on_block_received"
-	HookOnBlockBroadcast     HookPoint = "on_block_broadcast"
+	HookOnPeerConnect    HookPoint = "on_peer_connect"
+	HookOnPeerDisconnect HookPoint = "on_peer_disconnect"
+	HookOnBlockReceived  HookPoint = "on_block_received"
+	HookOnBlockBroadcast HookPoint = "on_block_broadcast"
 )
-
-// Hook represents a function that can be executed at specific points
-type Hook interface {
-	// GetName returns the hook's name for identification
-	GetName() string
-
-	// GetPriority returns execution priority (lower executes first)
-	GetPriority() int
-
-	// Execute runs the hook with the provided data
-	Execute(ctx context.Context, data any) error
-
-	// ContinueOnError indicates if other hooks should run if this fails
-	ContinueOnError() bool
-
-	// IsEnabled checks if the hook is currently enabled
-	IsEnabled() bool
-
-	// SetEnabled enables or disables the hook
-	SetEnabled(enabled bool)
-}
 
 // HookFunc is a simple function-based hook implementation
 type HookFunc struct {
@@ -94,8 +75,8 @@ func NewHookFunc(name string, priority int, fn func(context.Context, any) error)
 	}
 }
 
-func (h *HookFunc) GetName() string     { return h.name }
-func (h *HookFunc) GetPriority() int    { return h.priority }
+func (h *HookFunc) GetName() string       { return h.name }
+func (h *HookFunc) GetPriority() int      { return h.priority }
 func (h *HookFunc) ContinueOnError() bool { return h.continueOnError }
 
 func (h *HookFunc) Execute(ctx context.Context, data any) error {
@@ -139,34 +120,34 @@ type BlockHookData struct {
 // WorkerHookData is passed to worker-related hooks
 type WorkerHookData struct {
 	HookData
-	JobID    string                  `json:"job_id"`
-	Work     interfaces.WorkPackage  `json:"-"`
-	Result   interfaces.WorkResult   `json:"-"`
-	Progress WorkerProgress          `json:"progress,omitempty"`
+	JobID    string                 `json:"job_id"`
+	Work     interfaces.WorkPackage `json:"-"`
+	Result   interfaces.WorkResult  `json:"-"`
+	Progress WorkerProgress         `json:"progress,omitempty"`
 }
 
 // WorkerProgress contains work progress information
 type WorkerProgress struct {
-	Iterations uint64  `json:"iterations"`
-	Throughput float64 `json:"throughput"`
-	Elapsed    int64   `json:"elapsed_ns"`
+	Iterations uint64        `json:"iterations"`
+	Throughput float64       `json:"throughput"`
+	Elapsed    time.Duration `json:"elapsed"`
 }
 
 // ValidationHookData is passed to validation hooks
 type ValidationHookData struct {
 	HookData
-	Block      interfaces.Block              `json:"-"`
-	Validator  interfaces.Validator          `json:"-"`
-	Result     interfaces.ValidationResult   `json:"result"`
+	Block     interfaces.Block            `json:"-"`
+	Validator interfaces.Validator        `json:"-"`
+	Result    interfaces.ValidationResult `json:"result"`
 }
 
 // DifficultyHookData is passed to difficulty adjustment hooks
 type DifficultyHookData struct {
 	HookData
-	OldDifficulty any              `json:"old_difficulty"`
-	NewDifficulty any              `json:"new_difficulty"`
+	OldDifficulty any                `json:"old_difficulty"`
+	NewDifficulty any                `json:"new_difficulty"`
 	Blocks        []interfaces.Block `json:"-"`
-	Reason        string           `json:"reason"`
+	Reason        string             `json:"reason"`
 }
 
 // HookManager manages hook execution with proper ordering and error handling
@@ -176,7 +157,7 @@ type HookManager struct {
 }
 
 type hookEntry struct {
-	hook     Hook
+	hook     interfaces.Hook
 	priority int
 }
 
@@ -188,7 +169,7 @@ func NewHookManager() *HookManager {
 }
 
 // Register adds a hook to a specific point
-func (m *HookManager) Register(point HookPoint, hook Hook) {
+func (m *HookManager) Register(point HookPoint, hook interfaces.Hook) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -225,7 +206,7 @@ func (m *HookManager) Unregister(point HookPoint, name string) error {
 	hooks := m.hooks[point]
 	for i, h := range hooks {
 		if h.hook.GetName() == name {
-			m.hooks[point] = append(hooks[:i], hooks[i+1:]...)
+			m.hooks[point] = slices.Delete(hooks, i, i+1)
 			return nil
 		}
 	}
@@ -258,12 +239,12 @@ func (m *HookManager) Execute(ctx context.Context, point HookPoint, data any) er
 }
 
 // GetHooks returns all hooks for a specific point
-func (m *HookManager) GetHooks(point HookPoint) []Hook {
+func (m *HookManager) GetHooks(point HookPoint) []interfaces.Hook {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	entries := m.hooks[point]
-	result := make([]Hook, len(entries))
+	result := make([]interfaces.Hook, len(entries))
 	for i, entry := range entries {
 		result[i] = entry.hook
 	}
@@ -285,4 +266,29 @@ func (m *HookManager) ClearAll() {
 	defer m.mu.Unlock()
 
 	m.hooks = make(map[HookPoint][]*hookEntry)
+}
+
+// Clone creates a deep copy of the HookManager
+func (m *HookManager) Clone() *HookManager {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	newManager := &HookManager{
+		hooks: make(map[HookPoint][]*hookEntry),
+	}
+
+	// Deep copy all hooks
+	for point, entries := range m.hooks {
+		newEntries := make([]*hookEntry, len(entries))
+		for i, entry := range entries {
+			// Create a new hookEntry with the same hook and priority
+			newEntries[i] = &hookEntry{
+				hook:     entry.hook, // Hooks are interfaces, so we're copying the reference
+				priority: entry.priority,
+			}
+		}
+		newManager.hooks[point] = newEntries
+	}
+
+	return newManager
 }

@@ -4,46 +4,32 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewPerformanceTracker(t *testing.T) {
 	collector := NewBasicCollector()
 	tracker := NewPerformanceTracker(collector)
 
-	if tracker == nil {
-		t.Fatal("NewPerformanceTracker returned nil")
-	}
-
-	if tracker.collector == nil {
-		t.Error("Collector should not be nil")
-	}
-
-	if tracker.startTime.IsZero() {
-		t.Error("Start time should be set")
-	}
-
-	if !tracker.enabled {
-		t.Error("Tracker should be enabled by default")
-	}
+	require.NotNil(t, tracker, "NewPerformanceTracker returned nil")
+	assert.NotNil(t, tracker.collector, "Collector should not be nil")
+	assert.False(t, tracker.startTime.IsZero(), "Start time should be set")
+	assert.True(t, tracker.enabled, "Tracker should be enabled by default")
 }
 
 func TestPerformanceTrackerEnableDisable(t *testing.T) {
 	collector := NewBasicCollector()
 	tracker := NewPerformanceTracker(collector)
 
-	if !tracker.IsEnabled() {
-		t.Error("Tracker should be enabled by default")
-	}
+	assert.True(t, tracker.IsEnabled(), "Tracker should be enabled by default")
 
 	tracker.Disable()
-	if tracker.IsEnabled() {
-		t.Error("Tracker should be disabled")
-	}
+	assert.False(t, tracker.IsEnabled(), "Tracker should be disabled")
 
 	tracker.Enable()
-	if !tracker.IsEnabled() {
-		t.Error("Tracker should be enabled")
-	}
+	assert.True(t, tracker.IsEnabled(), "Tracker should be enabled")
 }
 
 func TestCollectSystemMetrics(t *testing.T) {
@@ -56,24 +42,16 @@ func TestCollectSystemMetrics(t *testing.T) {
 	labels := map[string]string{}
 
 	memAlloc := collector.GetGauge(MetricSystemMemoryAlloc, labels)
-	if memAlloc == 0 {
-		t.Error("Expected non-zero memory allocation metric")
-	}
+	assert.NotZero(t, memAlloc, "Expected non-zero memory allocation metric")
 
 	goroutines := collector.GetGauge(MetricSystemGoroutines, labels)
-	if goroutines == 0 {
-		t.Error("Expected non-zero goroutines metric")
-	}
+	assert.NotZero(t, goroutines, "Expected non-zero goroutines metric")
 
 	cpuCores := collector.GetGauge(MetricSystemCPUCores, labels)
-	if cpuCores == 0 {
-		t.Error("Expected non-zero CPU cores metric")
-	}
+	assert.NotZero(t, cpuCores, "Expected non-zero CPU cores metric")
 
 	uptime := collector.GetGauge(MetricSystemUptime, labels)
-	if uptime < 0 {
-		t.Error("Expected non-negative uptime metric")
-	}
+	assert.GreaterOrEqual(t, uptime, 0.0, "Expected non-negative uptime metric")
 }
 
 func TestCollectSystemMetricsWhenDisabled(t *testing.T) {
@@ -87,9 +65,7 @@ func TestCollectSystemMetricsWhenDisabled(t *testing.T) {
 
 	// When disabled, no metrics should be collected
 	memAlloc := collector.GetGauge(MetricSystemMemoryAlloc, labels)
-	if memAlloc != 0 {
-		t.Error("Expected no metrics when tracker is disabled")
-	}
+	assert.Zero(t, memAlloc, "Expected no metrics when tracker is disabled")
 }
 
 func TestTrackOperation(t *testing.T) {
@@ -107,25 +83,16 @@ func TestTrackOperation(t *testing.T) {
 
 	// Verify operation started counter
 	started := collector.GetCounter(MetricOperationStarted, labels)
-	if started != 1.0 {
-		t.Errorf("Expected operation started counter to be 1, got %f", started)
-	}
+	assert.Equal(t, 1.0, started, "Expected operation started counter to be 1")
 
 	// Verify operation completed counter
 	completed := collector.GetCounter(MetricOperationCompleted, labels)
-	if completed != 1.0 {
-		t.Errorf("Expected operation completed counter to be 1, got %f", completed)
-	}
+	assert.Equal(t, 1.0, completed, "Expected operation completed counter to be 1")
 
 	// Verify operation duration was recorded
 	durationData := collector.GetHistogram(MetricOperationDuration, labels)
-	if durationData.Count != 1 {
-		t.Errorf("Expected operation duration count to be 1, got %d", durationData.Count)
-	}
-
-	if durationData.Sum < 0.05 {
-		t.Errorf("Expected operation duration to be at least 0.05 seconds, got %f", durationData.Sum)
-	}
+	assert.Equal(t, uint64(1), durationData.Count, "Expected operation duration count to be 1")
+	assert.GreaterOrEqual(t, durationData.Sum, 0.05, "Expected operation duration to be at least 0.05 seconds")
 }
 
 func TestTrackOperationWhenDisabled(t *testing.T) {
@@ -141,9 +108,7 @@ func TestTrackOperationWhenDisabled(t *testing.T) {
 
 	// When disabled, no metrics should be collected
 	started := collector.GetCounter(MetricOperationStarted, labels)
-	if started != 0.0 {
-		t.Error("Expected no operation metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, started, "Expected no operation metrics when tracker is disabled")
 }
 
 func TestTrackBlockProcessing(t *testing.T) {
@@ -157,21 +122,15 @@ func TestTrackBlockProcessing(t *testing.T) {
 
 	// Verify block height gauge
 	blockHeight := collector.GetGauge(MetricBlockHeight, labels)
-	if blockHeight != 101 {
-		t.Errorf("Expected block height 101, got %f", blockHeight)
-	}
+	assert.Equal(t, 101.0, blockHeight, "Expected block height 101")
 
 	// Verify blocks processed counter
 	blocksProcessed := collector.GetCounter(MetricBlocksProcessed, labels)
-	if blocksProcessed != 2.0 {
-		t.Errorf("Expected blocks processed to be 2, got %f", blocksProcessed)
-	}
+	assert.Equal(t, 2.0, blocksProcessed, "Expected blocks processed to be 2")
 
 	// Verify transactions processed counter
 	txProcessed := collector.GetCounter(MetricTransactionsProcessed, labels)
-	if txProcessed != 125.0 { // 50 + 75
-		t.Errorf("Expected transactions processed to be 125, got %f", txProcessed)
-	}
+	assert.Equal(t, 125.0, txProcessed, "Expected transactions processed to be 125") // 50 + 75
 }
 
 func TestTrackBlockProcessingWhenDisabled(t *testing.T) {
@@ -184,9 +143,7 @@ func TestTrackBlockProcessingWhenDisabled(t *testing.T) {
 	tracker.TrackBlockProcessing(100, 50, labels)
 
 	blockHeight := collector.GetGauge(MetricBlockHeight, labels)
-	if blockHeight != 0 {
-		t.Error("Expected no block metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, blockHeight, "Expected no block metrics when tracker is disabled")
 }
 
 func TestTrackValidation(t *testing.T) {
@@ -203,32 +160,22 @@ func TestTrackValidation(t *testing.T) {
 
 	// Verify total validations
 	total := collector.GetCounter(MetricValidationsTotal, labels)
-	if total != 2.0 {
-		t.Errorf("Expected total validations to be 2, got %f", total)
-	}
+	assert.Equal(t, 2.0, total, "Expected total validations to be 2")
 
 	// Verify successful validations
 	success := collector.GetCounter(MetricValidationsSuccess, labels)
-	if success != 1.0 {
-		t.Errorf("Expected successful validations to be 1, got %f", success)
-	}
+	assert.Equal(t, 1.0, success, "Expected successful validations to be 1")
 
 	// Verify failed validations
 	failed := collector.GetCounter(MetricValidationsFailed, labels)
-	if failed != 1.0 {
-		t.Errorf("Expected failed validations to be 1, got %f", failed)
-	}
+	assert.Equal(t, 1.0, failed, "Expected failed validations to be 1")
 
 	// Verify validation duration was recorded
 	durationData := collector.GetHistogram(MetricValidationDuration, labels)
-	if durationData.Count != 2 {
-		t.Errorf("Expected validation duration count to be 2, got %d", durationData.Count)
-	}
+	assert.Equal(t, uint64(2), durationData.Count, "Expected validation duration count to be 2")
 
 	expectedSum := 0.15 // 0.1 + 0.05
-	if !almostEqual(durationData.Sum, expectedSum) {
-		t.Errorf("Expected validation duration sum to be %f, got %f", expectedSum, durationData.Sum)
-	}
+	assert.InDelta(t, expectedSum, durationData.Sum, 0.0001, "Expected validation duration sum")
 }
 
 func TestTrackValidationWhenDisabled(t *testing.T) {
@@ -241,9 +188,7 @@ func TestTrackValidationWhenDisabled(t *testing.T) {
 	tracker.TrackValidation(true, 100*time.Millisecond, labels)
 
 	total := collector.GetCounter(MetricValidationsTotal, labels)
-	if total != 0 {
-		t.Error("Expected no validation metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, total, "Expected no validation metrics when tracker is disabled")
 }
 
 func TestTrackWorkerActivity(t *testing.T) {
@@ -263,26 +208,17 @@ func TestTrackWorkerActivity(t *testing.T) {
 
 	for _, metric := range allMetrics {
 		if strings.Contains(metric.Name, MetricWorkerJobsProcessed) && strings.Contains(metric.Name, "worker-1") {
-			if metric.Value != 100.0 {
-				t.Errorf("Expected jobs processed to be 100, got %f", metric.Value)
-			}
+			assert.Equal(t, 100.0, metric.Value, "Expected jobs processed to be 100")
 			foundJobs = true
 		}
 		if strings.Contains(metric.Name, MetricWorkerThroughput) && strings.Contains(metric.Name, "worker-1") {
-			if metric.Value != 50.5 {
-				t.Errorf("Expected throughput to be 50.5, got %f", metric.Value)
-			}
+			assert.Equal(t, 50.5, metric.Value, "Expected throughput to be 50.5")
 			foundThroughput = true
 		}
 	}
 
-	if !foundJobs {
-		t.Error("Jobs processed metric not found")
-	}
-
-	if !foundThroughput {
-		t.Error("Throughput metric not found")
-	}
+	assert.True(t, foundJobs, "Jobs processed metric not found")
+	assert.True(t, foundThroughput, "Throughput metric not found")
 }
 
 func TestTrackWorkerActivityWithNilLabels(t *testing.T) {
@@ -295,9 +231,7 @@ func TestTrackWorkerActivityWithNilLabels(t *testing.T) {
 	expectedLabels := map[string]string{LabelWorkerID: "worker-2"}
 
 	jobsProcessed := collector.GetGauge(MetricWorkerJobsProcessed, expectedLabels)
-	if jobsProcessed != 200.0 {
-		t.Errorf("Expected jobs processed to be 200, got %f", jobsProcessed)
-	}
+	assert.Equal(t, 200.0, jobsProcessed, "Expected jobs processed to be 200")
 }
 
 func TestTrackWorkerActivityWhenDisabled(t *testing.T) {
@@ -309,9 +243,7 @@ func TestTrackWorkerActivityWhenDisabled(t *testing.T) {
 
 	expectedLabels := map[string]string{LabelWorkerID: "worker-1"}
 	jobsProcessed := collector.GetGauge(MetricWorkerJobsProcessed, expectedLabels)
-	if jobsProcessed != 0 {
-		t.Error("Expected no worker metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, jobsProcessed, "Expected no worker metrics when tracker is disabled")
 }
 
 func TestTrackError(t *testing.T) {
@@ -331,26 +263,17 @@ func TestTrackError(t *testing.T) {
 
 	for _, metric := range allMetrics {
 		if strings.Contains(metric.Name, MetricErrorsTotal) && strings.Contains(metric.Name, "ValidationError") {
-			if metric.Value != 1.0 {
-				t.Errorf("Expected validation errors to be 1, got %f", metric.Value)
-			}
+			assert.Equal(t, 1.0, metric.Value, "Expected validation errors to be 1")
 			foundValidation = true
 		}
 		if strings.Contains(metric.Name, MetricErrorsTotal) && strings.Contains(metric.Name, "NetworkError") {
-			if metric.Value != 1.0 {
-				t.Errorf("Expected network errors to be 1, got %f", metric.Value)
-			}
+			assert.Equal(t, 1.0, metric.Value, "Expected network errors to be 1")
 			foundNetwork = true
 		}
 	}
 
-	if !foundValidation {
-		t.Error("Validation error metric not found")
-	}
-
-	if !foundNetwork {
-		t.Error("Network error metric not found")
-	}
+	assert.True(t, foundValidation, "Validation error metric not found")
+	assert.True(t, foundNetwork, "Network error metric not found")
 }
 
 func TestTrackErrorWithNilLabels(t *testing.T) {
@@ -361,9 +284,7 @@ func TestTrackErrorWithNilLabels(t *testing.T) {
 
 	expectedLabels := map[string]string{LabelErrorType: "DatabaseError"}
 	errors := collector.GetCounter(MetricErrorsTotal, expectedLabels)
-	if errors != 1.0 {
-		t.Errorf("Expected database errors to be 1, got %f", errors)
-	}
+	assert.Equal(t, 1.0, errors, "Expected database errors to be 1")
 }
 
 func TestTrackErrorWhenDisabled(t *testing.T) {
@@ -375,9 +296,7 @@ func TestTrackErrorWhenDisabled(t *testing.T) {
 
 	expectedLabels := map[string]string{LabelErrorType: "TestError"}
 	errors := collector.GetCounter(MetricErrorsTotal, expectedLabels)
-	if errors != 0 {
-		t.Error("Expected no error metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, errors, "Expected no error metrics when tracker is disabled")
 }
 
 func TestTrackStorageOperation(t *testing.T) {
@@ -402,21 +321,15 @@ func TestTrackStorageOperation(t *testing.T) {
 
 	for _, metric := range allMetrics {
 		if strings.Contains(metric.Name, MetricStorageOperationsTotal) && strings.Contains(metric.Name, "put") {
-			if metric.Value != 1.0 {
-				t.Errorf("Expected put total to be 1, got %f", metric.Value)
-			}
+			assert.Equal(t, 1.0, metric.Value, "Expected put total to be 1")
 			foundPutTotal = true
 		}
 		if strings.Contains(metric.Name, MetricStorageOperationsSuccess) && strings.Contains(metric.Name, "put") {
-			if metric.Value != 1.0 {
-				t.Errorf("Expected put success to be 1, got %f", metric.Value)
-			}
+			assert.Equal(t, 1.0, metric.Value, "Expected put success to be 1")
 			foundPutSuccess = true
 		}
 		if strings.Contains(metric.Name, MetricStorageOperationsFailed) && strings.Contains(metric.Name, "get") {
-			if metric.Value != 1.0 {
-				t.Errorf("Expected get failed to be 1, got %f", metric.Value)
-			}
+			assert.Equal(t, 1.0, metric.Value, "Expected get failed to be 1")
 			foundGetFailed = true
 		}
 		if strings.Contains(metric.Name, MetricStorageOperationDuration) {
@@ -424,21 +337,10 @@ func TestTrackStorageOperation(t *testing.T) {
 		}
 	}
 
-	if !foundPutTotal {
-		t.Error("Put total metric not found")
-	}
-
-	if !foundPutSuccess {
-		t.Error("Put success metric not found")
-	}
-
-	if !foundGetFailed {
-		t.Error("Get failed metric not found")
-	}
-
-	if !foundDuration {
-		t.Error("Duration metric not found")
-	}
+	assert.True(t, foundPutTotal, "Put total metric not found")
+	assert.True(t, foundPutSuccess, "Put success metric not found")
+	assert.True(t, foundGetFailed, "Get failed metric not found")
+	assert.True(t, foundDuration, "Duration metric not found")
 }
 
 func TestTrackStorageOperationWithNilLabels(t *testing.T) {
@@ -449,9 +351,7 @@ func TestTrackStorageOperationWithNilLabels(t *testing.T) {
 
 	expectedLabels := map[string]string{LabelOperation: "delete"}
 	total := collector.GetCounter(MetricStorageOperationsTotal, expectedLabels)
-	if total != 1.0 {
-		t.Errorf("Expected delete total to be 1, got %f", total)
-	}
+	assert.Equal(t, 1.0, total, "Expected delete total to be 1")
 }
 
 func TestTrackStorageOperationWhenDisabled(t *testing.T) {
@@ -463,9 +363,7 @@ func TestTrackStorageOperationWhenDisabled(t *testing.T) {
 
 	expectedLabels := map[string]string{LabelOperation: "put"}
 	total := collector.GetCounter(MetricStorageOperationsTotal, expectedLabels)
-	if total != 0 {
-		t.Error("Expected no storage metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, total, "Expected no storage metrics when tracker is disabled")
 }
 
 func TestTrackNetworkActivity(t *testing.T) {
@@ -479,15 +377,11 @@ func TestTrackNetworkActivity(t *testing.T) {
 
 	// Verify bytes received counter
 	bytesReceived := collector.GetCounter(MetricNetworkBytesReceived, labels)
-	if bytesReceived != 1536.0 { // 1024 + 512
-		t.Errorf("Expected bytes received to be 1536, got %f", bytesReceived)
-	}
+	assert.Equal(t, 1536.0, bytesReceived, "Expected bytes received to be 1536") // 1024 + 512
 
 	// Verify bytes sent counter
 	bytesSent := collector.GetCounter(MetricNetworkBytesSent, labels)
-	if bytesSent != 3072.0 { // 2048 + 1024
-		t.Errorf("Expected bytes sent to be 3072, got %f", bytesSent)
-	}
+	assert.Equal(t, 3072.0, bytesSent, "Expected bytes sent to be 3072") // 2048 + 1024
 }
 
 func TestTrackNetworkActivityWhenDisabled(t *testing.T) {
@@ -500,9 +394,7 @@ func TestTrackNetworkActivityWhenDisabled(t *testing.T) {
 	tracker.TrackNetworkActivity(1024, 2048, labels)
 
 	bytesReceived := collector.GetCounter(MetricNetworkBytesReceived, labels)
-	if bytesReceived != 0 {
-		t.Error("Expected no network metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, bytesReceived, "Expected no network metrics when tracker is disabled")
 }
 
 func TestTrackConsensusMetrics(t *testing.T) {
@@ -515,15 +407,11 @@ func TestTrackConsensusMetrics(t *testing.T) {
 
 	// Verify difficulty gauge
 	difficulty := collector.GetGauge(MetricConsensusDifficulty, labels)
-	if difficulty != 1000000.0 {
-		t.Errorf("Expected difficulty to be 1000000, got %f", difficulty)
-	}
+	assert.Equal(t, 1000000.0, difficulty, "Expected difficulty to be 1000000")
 
 	// Verify block time gauge
 	blockTime := collector.GetGauge(MetricConsensusBlockTime, labels)
-	if blockTime != 10.0 {
-		t.Errorf("Expected block time to be 10 seconds, got %f", blockTime)
-	}
+	assert.Equal(t, 10.0, blockTime, "Expected block time to be 10 seconds")
 }
 
 func TestTrackConsensusMetricsWhenDisabled(t *testing.T) {
@@ -536,9 +424,7 @@ func TestTrackConsensusMetricsWhenDisabled(t *testing.T) {
 	tracker.TrackConsensusMetrics(500000, 5*time.Second, labels)
 
 	difficulty := collector.GetGauge(MetricConsensusDifficulty, labels)
-	if difficulty != 0 {
-		t.Error("Expected no consensus metrics when tracker is disabled")
-	}
+	assert.Equal(t, 0.0, difficulty, "Expected no consensus metrics when tracker is disabled")
 }
 
 func TestGetSnapshot(t *testing.T) {
@@ -552,9 +438,7 @@ func TestGetSnapshot(t *testing.T) {
 
 	snapshot := tracker.GetSnapshot()
 
-	if len(snapshot) != 2 {
-		t.Errorf("Expected snapshot to have 2 metrics, got %d", len(snapshot))
-	}
+	assert.Len(t, snapshot, 2, "Expected snapshot to have 2 metrics")
 }
 
 func TestGetSnapshotWhenDisabled(t *testing.T) {
@@ -567,9 +451,7 @@ func TestGetSnapshotWhenDisabled(t *testing.T) {
 
 	snapshot := tracker.GetSnapshot()
 
-	if len(snapshot) != 0 {
-		t.Error("Expected empty snapshot when tracker is disabled")
-	}
+	assert.Empty(t, snapshot, "Expected empty snapshot when tracker is disabled")
 }
 
 func TestPerformanceTrackerReset(t *testing.T) {
@@ -588,14 +470,10 @@ func TestPerformanceTrackerReset(t *testing.T) {
 
 	// Verify metrics were reset
 	snapshot := tracker.GetSnapshot()
-	if len(snapshot) != 0 {
-		t.Error("Expected empty snapshot after reset")
-	}
+	assert.Empty(t, snapshot, "Expected empty snapshot after reset")
 
 	// Verify start time was reset
-	if !tracker.startTime.After(startTime) {
-		t.Error("Expected start time to be updated after reset")
-	}
+	assert.True(t, tracker.startTime.After(startTime), "Expected start time to be updated after reset")
 }
 
 func TestMetricNameConstants(t *testing.T) {
@@ -637,9 +515,7 @@ func TestMetricNameConstants(t *testing.T) {
 	}
 
 	for _, name := range metricNames {
-		if name == "" {
-			t.Error("Metric name constant should not be empty")
-		}
+		assert.NotEmpty(t, name, "Metric name constant should not be empty")
 	}
 }
 
@@ -651,8 +527,6 @@ func TestLabelKeyConstants(t *testing.T) {
 	}
 
 	for _, key := range labelKeys {
-		if key == "" {
-			t.Error("Label key constant should not be empty")
-		}
+		assert.NotEmpty(t, key, "Label key constant should not be empty")
 	}
 }

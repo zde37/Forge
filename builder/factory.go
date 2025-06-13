@@ -8,6 +8,7 @@ import (
 )
 
 // Factory provides pre-configured builders for common consensus setups
+// As a framework, Forge doesn't provide consensus implementations - users must provide their own
 type Factory struct{}
 
 // NewFactory creates a new factory instance
@@ -16,9 +17,9 @@ func NewFactory() *Factory {
 }
 
 // CreatePoWBuilder creates a pre-configured builder for Proof of Work
-func (f *Factory) CreatePoWBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypePoW).
+// Users must provide their own PoW implementation
+func (f *Factory) CreatePoWBuilder(powConsensus interfaces.Consensus) *ConsensusBuilder {
+	return NewConsensusBuilder(powConsensus).
 		WithParameter(ParamAlgorithm, HashAlgorithmSHA256).
 		WithParameter(ParamDifficulty, uint64(DefaultDifficulty)).
 		WithParameter(ParamBlockTime, DefaultBlockTime).
@@ -29,9 +30,9 @@ func (f *Factory) CreatePoWBuilder() *ConsensusBuilder {
 }
 
 // CreatePoSBuilder creates a pre-configured builder for Proof of Stake
-func (f *Factory) CreatePoSBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypePoS).
+// Users must provide their own PoS implementation
+func (f *Factory) CreatePoSBuilder(posConsensus interfaces.Consensus) *ConsensusBuilder {
+	return NewConsensusBuilder(posConsensus).
 		WithParameter(ParamMinStake, DefaultMinStake).
 		WithParameter(ParamSlashingPenalty, DefaultSlashingPenalty).
 		WithParameter(ParamBlockTime, 6). // seconds
@@ -42,9 +43,9 @@ func (f *Factory) CreatePoSBuilder() *ConsensusBuilder {
 }
 
 // CreatePBFTBuilder creates a pre-configured builder for PBFT
-func (f *Factory) CreatePBFTBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypePBFT).
+// Users must provide their own PBFT implementation
+func (f *Factory) CreatePBFTBuilder(pbftConsensus interfaces.Consensus) *ConsensusBuilder {
+	return NewConsensusBuilder(pbftConsensus).
 		WithParameter(ParamMinNodes, 4).
 		WithParameter(ParamFaultTolerance, 1).        // f = (n-1)/3
 		WithParameter(ParamTimeout, 5000).            // milliseconds
@@ -54,293 +55,105 @@ func (f *Factory) CreatePBFTBuilder() *ConsensusBuilder {
 		WithMetrics(true)
 }
 
-// CreateRaftBuilder creates a pre-configured builder for Raft
-func (f *Factory) CreateRaftBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypeRaft).
+// CreateRaftBuilder creates a pre-configured builder for Raft consensus
+// Users must provide their own Raft implementation
+func (f *Factory) CreateRaftBuilder(raftConsensus interfaces.Consensus) *ConsensusBuilder {
+	return NewConsensusBuilder(raftConsensus).
 		WithParameter(ParamElectionTimeout, DefaultElectionTimeout).
 		WithParameter(ParamHeartbeatInterval, DefaultHeartbeatInterval).
 		WithParameter(ParamMaxLogEntries, DefaultMaxLogEntries).
 		WithValidationMode(string(ValidationModeSequential)).
-		WithStopOnFirstError(true).
-		WithCacheSize(DefaultCacheSize).
+		WithStopOnFirstError(true). // Raft needs to stop on first error
+		WithWorkerCount(1).         // Raft typically uses single leader
+		WithCacheSize(10000).
 		WithMetrics(true)
 }
 
-// CreateTestBuilder creates a minimal builder for testing
-func (f *Factory) CreateTestBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypeTest).
-		WithParameter(ParamMode, "test").
-		WithValidationMode(string(ValidationModeSequential)).
-		WithWorkerCount(1).
-		WithMetrics(false).
-		WithProfiling(false)
-}
-
-// CreateHighPerformancePoWBuilder creates a PoW builder optimized for performance
-func (f *Factory) CreateHighPerformancePoWBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypePoW).
-		WithParameter(ParamAlgorithm, HashAlgorithmSHA256).
-		WithParameter(ParamDifficulty, uint64(6)).
-		WithParameter(ParamBlockTime, DefaultBlockTime).
-		WithParameter(ParamOptimizations, []string{OptimizationSIMD, OptimizationParallel, OptimizationCache}).
-		WithValidationMode(string(ValidationModeParallel)).
-		WithWorkerCount(16).  // More workers for high performance
-		WithCacheSize(10000). // Larger cache
-		WithMetrics(true).
-		WithProfiling(true) // Enable profiling for optimization
-}
-
-// CreateSecurePoSBuilder creates a PoS builder with enhanced security features
-func (f *Factory) CreateSecurePoSBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypePoS).
-		WithParameter(ParamMinStake, 10000).
-		WithParameter(ParamSlashingPenalty, 0.5). // Higher penalty
-		WithParameter(ParamValidatorSetSize, 100).
-		WithParameter(ParamEpochLength, DefaultEpochLength).
-		WithParameter(ParamCheckpointInterval, DefaultCheckpointInterval).
-		WithParameter(ParamSecurityFeatures, []string{
-			SecurityFeatureSlashing,
-			SecurityFeatureCheckpointing,
-			SecurityFeatureFraudProofs,
-			SecurityFeatureLongRangeAttackProtection,
-		}).
-		WithValidationMode(string(ValidationModeParallel)).
-		WithStopOnFirstError(false).
-		WithCacheSize(5000).
-		WithMetrics(true)
-}
-
-// CreateLightweightBuilder creates a minimal resource consumption builder
-func (f *Factory) CreateLightweightBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypeLightweight).
-		WithParameter(ParamMode, "minimal").
-		WithValidationMode(string(ValidationModeSequential)).
-		WithWorkerCount(1).
-		WithCacheSize(100). // Small cache
-		WithMetrics(false). // No metrics to save resources
-		WithProfiling(false)
-}
-
-// CreateHybridBuilder creates a builder for hybrid consensus (e.g., PoW/PoS)
-func (f *Factory) CreateHybridBuilder() *ConsensusBuilder {
-	return NewConsensusBuilder().
-		WithType(ConsensusTypeHybrid).
-		WithParameter(ParamPrimaryConsensus, ConsensusTypePoW).
-		WithParameter(ParamSecondaryConsensus, ConsensusTypePoS).
-		WithParameter(ParamSwitchThreshold, 1000). // Block height to switch
-		WithParameter(ParamPoWDifficulty, uint64(DefaultDifficulty)).
-		WithParameter(ParamPoSMinStake, DefaultMinStake).
-		WithValidationMode(string(ValidationModeParallel)).
-		WithWorkerCount(8).
-		WithCacheSize(3000).
-		WithMetrics(true)
-}
-
-// Quick creation functions for common use cases
-
-// QuickPoW creates a simple PoW consensus with default settings
-func QuickPoW(difficulty uint64) (interfaces.Consensus, error) {
-	builder := NewFactory().CreatePoWBuilder().
-		WithParameter(ParamDifficulty, difficulty)
-	return builder.Build()
-}
-
-// QuickPoS creates a simple PoS consensus with default settings
-func QuickPoS(minStake int64) (interfaces.Consensus, error) {
-	builder := NewFactory().CreatePoSBuilder().
-		WithParameter(ParamMinStake, minStake)
-	return builder.Build()
-}
-
-// QuickTest creates a test consensus for unit testing
-func QuickTest() (interfaces.Consensus, error) {
-	return NewFactory().CreateTestBuilder().Build()
-}
-
-// Preset configurations as constants
-
-// DefaultPoWConfig provides default PoW configuration
-var DefaultPoWConfig = &Config{
-	ConsensusType: string(ConsensusTypePoW),
-	Parameters: map[string]any{
-		ParamAlgorithm:  HashAlgorithmSHA256,
-		ParamDifficulty: uint64(DefaultDifficulty),
-		ParamBlockTime:  DefaultBlockTime,
-	},
-	WorkerCount:      DefaultWorkerCount,
-	ValidationMode:   string(ValidationModeSequential),
-	StopOnFirstError: true,
-	CacheSize:        DefaultCacheSize,
-	EnableMetrics:    true,
-	EnableProfiling:  false,
-}
-
-// DefaultPoSConfig provides default PoS configuration
-var DefaultPoSConfig = &Config{
-	ConsensusType: string(ConsensusTypePoS),
-	Parameters: map[string]any{
-		ParamMinStake:        DefaultMinStake,
-		ParamSlashingPenalty: DefaultSlashingPenalty,
-		ParamBlockTime:       6,
-	},
-	WorkerCount:      1,
-	ValidationMode:   string(ValidationModeParallel),
-	StopOnFirstError: false,
-	CacheSize:        5000,
-	EnableMetrics:    true,
-	EnableProfiling:  false,
-}
-
-// ProductionConfig provides production-ready configuration
-var ProductionConfig = &Config{
-	WorkerCount:      8,
-	ValidationMode:   string(ValidationModeParallel),
-	StopOnFirstError: false,
-	StorageType:      string(StorageTypePersistent),
-	StorageConfig: map[string]any{
-		"path":       "/var/lib/consensus",
-		"maxSize":    "100GB",
-		"compaction": true,
-		"journaling": true,
-	},
-	NetworkType: string(NetworkTypeP2P),
-	NetworkConfig: map[string]any{
-		"protocol":  "tcp",
-		"port":      30303,
-		"maxPeers":  DefaultMaxPeers,
-		"discovery": true,
-	},
-	CacheSize:       10000,
-	EnableMetrics:   true,
-	EnableProfiling: true,
-	EnabledPlugins: []string{
-		PluginTypeMonitoring,
-		PluginTypeAlerting,
-		PluginTypeBackup,
-	},
-}
-
-// DevelopmentConfig provides development-friendly configuration
-var DevelopmentConfig = &Config{
-	WorkerCount:      2,
-	ValidationMode:   string(ValidationModeSequential),
-	StopOnFirstError: true,
-	StorageType:      string(StorageTypeMemory),
-	StorageConfig:    map[string]any{},
-	NetworkType:      string(NetworkTypeLocal),
-	NetworkConfig: map[string]any{
-		"protocol": string(NetworkTypeMemory),
-		"port":     0,
-	},
-	CacheSize:       100,
-	EnableMetrics:   true,
-	EnableProfiling: true,
-	EnabledPlugins: []string{
-		PluginTypeDebug,
-		PluginTypeTrace,
-	},
-}
-
-// CreateFromPreset creates a builder from a preset configuration
-func CreateFromPreset(preset PresetConfiguration) *ConsensusBuilder {
-	switch preset {
-	case PresetPoW:
-		return NewConsensusBuilder().WithConfig(DefaultPoWConfig)
-	case PresetPoS:
-		return NewConsensusBuilder().WithConfig(DefaultPoSConfig)
-	case PresetProduction:
-		return NewConsensusBuilder().WithConfig(ProductionConfig)
-	case PresetDevelopment:
-		return NewConsensusBuilder().WithConfig(DevelopmentConfig)
-	default:
-		return NewConsensusBuilder()
+// CreateCustomBuilder creates a builder for custom consensus implementations
+// Users provide both the implementation and configuration
+func (f *Factory) CreateCustomBuilder(customConsensus interfaces.Consensus, config *Config) *ConsensusBuilder {
+	builder := NewConsensusBuilder(customConsensus)
+	if config != nil {
+		builder.WithConfig(config)
 	}
+	return builder
 }
 
-// ValidatorFactories - functions to create common validators
+// BuildWithHooks creates a consensus with pre-configured hooks
+func (f *Factory) BuildWithHooks(consensus interfaces.Consensus, hooks map[plugin.HookPoint][]interfaces.Hook) (*ConsensusBuilder, error) {
+	builder := NewConsensusBuilder(consensus)
 
-// CreateBlockSizeValidator creates a validator that checks block size
-func CreateBlockSizeValidator(maxSize int) interfaces.Validator {
-	// TODO: This would return an actual validator implementation
-	// Placeholder for now - actual implementation would be in validators package
-	return nil
+	for point, hookList := range hooks {
+		for _, hook := range hookList {
+			builder.WithHook(point, hook)
+		}
+	}
+
+	return builder, nil
 }
 
-// CreateTimestampValidator creates a validator that checks block timestamps
-func CreateTimestampValidator(maxDrift int64) interfaces.Validator {
-	// TODO:  This would return an actual validator implementation
-	// Placeholder for now - actual implementation would be in validators package
-	return nil
+// BuildWithPlugins creates a consensus with plugins
+func (f *Factory) BuildWithPlugins(consensus interfaces.Consensus, plugins ...interfaces.Plugin) (*ConsensusBuilder, error) {
+	builder := NewConsensusBuilder(consensus)
+
+	for _, p := range plugins {
+		builder.WithPlugin(p)
+	}
+
+	return builder, nil
 }
 
-// CreateSignatureValidator creates a validator that verifies signatures
-func CreateSignatureValidator(keyStore interfaces.KeyStore) interfaces.Validator {
-	// TODO: This would return an actual validator implementation
-	// Placeholder for now - actual implementation would be in validators package
-	return nil
+// BuildComplete creates a fully configured consensus with all components
+func (f *Factory) BuildComplete(
+	consensus interfaces.Consensus,
+	config *Config,
+	validators []interfaces.Validator,
+	workers []interfaces.Worker,
+	plugins []interfaces.Plugin,
+	hooks map[plugin.HookPoint][]interfaces.Hook,
+) (*ConsensusBuilder, error) {
+	builder := NewConsensusBuilder(consensus)
+
+	// Apply configuration
+	if config != nil {
+		builder.WithConfig(config)
+	}
+
+	// Add validators
+	for _, v := range validators {
+		builder.WithValidator(v)
+	}
+
+	// Add workers
+	for _, w := range workers {
+		builder.WithWorker(w)
+	}
+
+	// Add plugins
+	for _, p := range plugins {
+		builder.WithPlugin(p)
+	}
+
+	// Add hooks
+	for point, hookList := range hooks {
+		for _, h := range hookList {
+			builder.WithHook(point, h)
+		}
+	}
+
+	return builder, nil
 }
 
-// WorkerFactories - functions to create common workers
+// StartConsensus is a convenience method to build and start consensus in one call
+func (f *Factory) StartConsensus(ctx context.Context, builder *ConsensusBuilder) (interfaces.Consensus, error) {
+	consensus, err := builder.Build()
+	if err != nil {
+		return nil, err
+	}
 
-// CreateCPUWorker creates a CPU-based worker
-func CreateCPUWorker(threads int) interfaces.Worker {
-	// TODO: This would return an actual worker implementation
-	// Placeholder for now - actual implementation would be in workers package
-	return nil
-}
+	if err := consensus.Start(ctx); err != nil {
+		return nil, err
+	}
 
-// CreateGPUWorker creates a GPU-based worker
-func CreateGPUWorker(deviceID int) interfaces.Worker {
-	// This would return an actual worker implementation
-	// Placeholder for now - actual implementation would be in workers package
-	return nil
-}
-
-// CreateDistributedWorker creates a worker for distributed processing
-func CreateDistributedWorker(nodes []string) interfaces.Worker {
-	// This would return an actual worker implementation
-	// Placeholder for now - actual implementation would be in workers package
-	return nil
-}
-
-// HookFactories - functions to create common hooks
-
-// CreateLoggingHook creates a hook that logs events
-func CreateLoggingHook(logger interfaces.Logger) plugin.Hook {
-	return plugin.NewHookFunc(
-		"logging",
-		0, // priority
-		func(ctx context.Context, data any) error {
-			// Log the event
-			return nil
-		},
-	)
-}
-
-// CreateMetricsHook creates a hook that collects metrics
-func CreateMetricsHook(collector interfaces.MetricsCollector) plugin.Hook {
-	return plugin.NewHookFunc(
-		"metrics",
-		10, // priority
-		func(ctx context.Context, data any) error {
-			// Collect metrics
-			return nil
-		},
-	)
-}
-
-// CreateValidationHook creates a hook that performs additional validation
-func CreateValidationHook(validator func(any) error) plugin.Hook {
-	return plugin.NewHookFunc(
-		"validation",
-		5, // priority
-		func(ctx context.Context, data any) error {
-			return validator(data)
-		},
-	)
+	return consensus, nil
 }

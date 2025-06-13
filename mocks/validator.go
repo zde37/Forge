@@ -41,20 +41,6 @@ func (m *MockValidator) EXPECT() *MockValidatorMockRecorder {
 	return m.recorder
 }
 
-// CanValidateAsync mocks base method.
-func (m *MockValidator) CanValidateAsync() bool {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CanValidateAsync")
-	ret0, _ := ret[0].(bool)
-	return ret0
-}
-
-// CanValidateAsync indicates an expected call of CanValidateAsync.
-func (mr *MockValidatorMockRecorder) CanValidateAsync() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CanValidateAsync", reflect.TypeOf((*MockValidator)(nil).CanValidateAsync))
-}
-
 // GetMetrics mocks base method.
 func (m *MockValidator) GetMetrics() interfaces.ValidatorMetrics {
 	m.ctrl.T.Helper()
@@ -283,4 +269,92 @@ func (m *MockValidationPipeline) SetStopOnFirstError(stop bool) {
 func (mr *MockValidationPipelineMockRecorder) SetStopOnFirstError(stop any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStopOnFirstError", reflect.TypeOf((*MockValidationPipeline)(nil).SetStopOnFirstError), stop)
+}
+
+// MockErrorReporter is a mock of ErrorReporter interface.
+type MockErrorReporter struct {
+	ctrl     *gomock.Controller
+	recorder *MockErrorReporterMockRecorder
+	isgomock struct{}
+}
+
+// MockErrorReporterMockRecorder is the mock recorder for MockErrorReporter.
+type MockErrorReporterMockRecorder struct {
+	mock *MockErrorReporter
+}
+
+// NewMockErrorReporter creates a new mock instance.
+func NewMockErrorReporter(ctrl *gomock.Controller) *MockErrorReporter {
+	mock := &MockErrorReporter{ctrl: ctrl}
+	mock.recorder = &MockErrorReporterMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockErrorReporter) EXPECT() *MockErrorReporterMockRecorder {
+	return m.recorder
+}
+
+// Clear mocks base method.
+func (m *MockErrorReporter) Clear() {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "Clear")
+}
+
+// Clear indicates an expected call of Clear.
+func (mr *MockErrorReporterMockRecorder) Clear() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Clear", reflect.TypeOf((*MockErrorReporter)(nil).Clear))
+}
+
+// GetErrorCount mocks base method.
+func (m *MockErrorReporter) GetErrorCount() int {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetErrorCount")
+	ret0, _ := ret[0].(int)
+	return ret0
+}
+
+// GetErrorCount indicates an expected call of GetErrorCount.
+func (mr *MockErrorReporterMockRecorder) GetErrorCount() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetErrorCount", reflect.TypeOf((*MockErrorReporter)(nil).GetErrorCount))
+}
+
+// GetErrors mocks base method.
+func (m *MockErrorReporter) GetErrors() []error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetErrors")
+	ret0, _ := ret[0].([]error)
+	return ret0
+}
+
+// GetErrors indicates an expected call of GetErrors.
+func (mr *MockErrorReporterMockRecorder) GetErrors() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetErrors", reflect.TypeOf((*MockErrorReporter)(nil).GetErrors))
+}
+
+// ReportError mocks base method.
+func (m *MockErrorReporter) ReportError(err error) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "ReportError", err)
+}
+
+// ReportError indicates an expected call of ReportError.
+func (mr *MockErrorReporterMockRecorder) ReportError(err any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReportError", reflect.TypeOf((*MockErrorReporter)(nil).ReportError), err)
+}
+
+// ReportErrorWithContext mocks base method.
+func (m *MockErrorReporter) ReportErrorWithContext(err error, arg1 map[string]any) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "ReportErrorWithContext", err, arg1)
+}
+
+// ReportErrorWithContext indicates an expected call of ReportErrorWithContext.
+func (mr *MockErrorReporterMockRecorder) ReportErrorWithContext(err, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReportErrorWithContext", reflect.TypeOf((*MockErrorReporter)(nil).ReportErrorWithContext), err, arg1)
 }

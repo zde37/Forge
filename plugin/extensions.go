@@ -8,116 +8,28 @@ import (
 	"github.com/zde37/forge/interfaces"
 )
 
-// Extension represents an extension point where custom logic can be added
-type Extension interface {
-	// GetName returns the extension name
-	GetName() string
-
-	// GetType returns the extension type
-	GetType() ExtensionType
-
-	// Execute runs the extension logic
-	Execute(ctx context.Context, input ExtensionInput) (ExtensionOutput, error)
-
-	// Validate checks if the extension can handle the input
-	Validate(input ExtensionInput) error
-
-	// GetMetadata returns extension metadata
-	GetMetadata() ExtensionMetadata
-}
-
-// ExtensionType categorizes extensions
-type ExtensionType string
-
-const (
-	// ExtensionTypeValidator adds custom validation logic
-	ExtensionTypeValidator ExtensionType = "validator"
-
-	// ExtensionTypeWorker adds custom worker strategies
-	ExtensionTypeWorker ExtensionType = "worker"
-
-	// ExtensionTypeHasher adds custom hash algorithms
-	ExtensionTypeHasher ExtensionType = "hasher"
-
-	// ExtensionTypeDifficulty adds custom difficulty algorithms
-	ExtensionTypeDifficulty ExtensionType = "difficulty"
-
-	// ExtensionTypeRule adds custom consensus rules
-	ExtensionTypeRule ExtensionType = "rule"
-
-	// ExtensionTypeMetric adds custom metrics collection
-	ExtensionTypeMetric ExtensionType = "metric"
-
-	// ExtensionTypeStorage adds custom storage backends
-	ExtensionTypeStorage ExtensionType = "storage"
-
-	// ExtensionTypeNetwork adds custom network protocols
-	ExtensionTypeNetwork ExtensionType = "network"
-
-	// ExtensionTypeTransform adds data transformation logic
-	ExtensionTypeTransform ExtensionType = "transform"
-
-	// ExtensionTypeMiddleware adds middleware processing
-	ExtensionTypeMiddleware ExtensionType = "middleware"
-)
-
-// ExtensionInput contains input data for an extension
-type ExtensionInput struct {
-	Type    ExtensionType  `json:"type"`
-	Data    any            `json:"data"`
-	Context map[string]any `json:"context,omitempty"`
-}
-
-// ExtensionOutput contains output from an extension
-type ExtensionOutput struct {
-	Success  bool           `json:"success"`
-	Result   any            `json:"result,omitempty"`
-	Error    string         `json:"error,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-}
-
-// ExtensionMetadata describes an extension
-type ExtensionMetadata struct {
-	Name        string         `json:"name"`
-	Version     string         `json:"version"`
-	Description string         `json:"description"`
-	Author      string         `json:"author,omitempty"`
-	License     string         `json:"license,omitempty"`
-	Capabilities []string      `json:"capabilities,omitempty"`
-	Config      map[string]any `json:"config,omitempty"`
-}
-
-// ExtensionPoint defines where extensions can be plugged in
-type ExtensionPoint struct {
-	Name        string
-	Type        ExtensionType
-	Description string
-	Required    bool
-	Multiple    bool // Allow multiple extensions at this point
-}
-
 // ExtensionRegistry manages extensions
 type ExtensionRegistry struct {
 	mu         sync.RWMutex
-	extensions map[string][]Extension // point name -> extensions
-	points     map[string]*ExtensionPoint
-	factories  map[ExtensionType]ExtensionFactory
+	extensions map[string][]interfaces.Extension // point name -> extensions
+	points     map[string]*interfaces.ExtensionPoint
+	factories  map[interfaces.ExtensionType]ExtensionFactory
 }
 
 // ExtensionFactory creates extensions of a specific type
-type ExtensionFactory func(config map[string]any) (Extension, error)
+type ExtensionFactory func(config map[string]any) (interfaces.Extension, error)
 
 // NewExtensionRegistry creates a new extension registry
 func NewExtensionRegistry() *ExtensionRegistry {
 	return &ExtensionRegistry{
-		extensions: make(map[string][]Extension),
-		points:     make(map[string]*ExtensionPoint),
-		factories:  make(map[ExtensionType]ExtensionFactory),
+		extensions: make(map[string][]interfaces.Extension),
+		points:     make(map[string]*interfaces.ExtensionPoint),
+		factories:  make(map[interfaces.ExtensionType]ExtensionFactory),
 	}
 }
 
 // RegisterExtensionPoint registers a new extension point
-func (r *ExtensionRegistry) RegisterExtensionPoint(point *ExtensionPoint) error {
+func (r *ExtensionRegistry) RegisterExtensionPoint(point *interfaces.ExtensionPoint) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -126,12 +38,12 @@ func (r *ExtensionRegistry) RegisterExtensionPoint(point *ExtensionPoint) error 
 	}
 
 	r.points[point.Name] = point
-	r.extensions[point.Name] = []Extension{}
+	r.extensions[point.Name] = []interfaces.Extension{}
 	return nil
 }
 
 // RegisterExtension adds an extension to a specific point
-func (r *ExtensionRegistry) RegisterExtension(pointName string, ext Extension) error {
+func (r *ExtensionRegistry) RegisterExtension(pointName string, ext interfaces.Extension) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -156,7 +68,7 @@ func (r *ExtensionRegistry) RegisterExtension(pointName string, ext Extension) e
 }
 
 // GetExtensions returns all extensions for a specific point
-func (r *ExtensionRegistry) GetExtensions(pointName string) ([]Extension, error) {
+func (r *ExtensionRegistry) GetExtensions(pointName string) ([]interfaces.Extension, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -168,16 +80,16 @@ func (r *ExtensionRegistry) GetExtensions(pointName string) ([]Extension, error)
 }
 
 // ExecuteExtensions runs all extensions at a specific point
-func (r *ExtensionRegistry) ExecuteExtensions(ctx context.Context, pointName string, input ExtensionInput) ([]ExtensionOutput, error) {
+func (r *ExtensionRegistry) ExecuteExtensions(ctx context.Context, pointName string, input interfaces.ExtensionInput) ([]interfaces.ExtensionOutput, error) {
 	extensions, err := r.GetExtensions(pointName)
 	if err != nil {
 		return nil, err
 	}
 
-	outputs := make([]ExtensionOutput, 0, len(extensions))
+	outputs := make([]interfaces.ExtensionOutput, 0, len(extensions))
 	for _, ext := range extensions {
 		if err := ext.Validate(input); err != nil {
-			outputs = append(outputs, ExtensionOutput{
+			outputs = append(outputs, interfaces.ExtensionOutput{
 				Success: false,
 				Error:   fmt.Sprintf("validation failed: %v", err),
 			})
@@ -186,7 +98,7 @@ func (r *ExtensionRegistry) ExecuteExtensions(ctx context.Context, pointName str
 
 		output, err := ext.Execute(ctx, input)
 		if err != nil {
-			output = ExtensionOutput{
+			output = interfaces.ExtensionOutput{
 				Success: false,
 				Error:   err.Error(),
 			}
@@ -198,14 +110,14 @@ func (r *ExtensionRegistry) ExecuteExtensions(ctx context.Context, pointName str
 }
 
 // RegisterFactory registers a factory for creating extensions
-func (r *ExtensionRegistry) RegisterFactory(extType ExtensionType, factory ExtensionFactory) {
+func (r *ExtensionRegistry) RegisterFactory(extType interfaces.ExtensionType, factory ExtensionFactory) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.factories[extType] = factory
 }
 
 // CreateExtension creates an extension using a registered factory
-func (r *ExtensionRegistry) CreateExtension(extType ExtensionType, config map[string]any) (Extension, error) {
+func (r *ExtensionRegistry) CreateExtension(extType interfaces.ExtensionType, config map[string]any) (interfaces.Extension, error) {
 	r.mu.RLock()
 	factory, exists := r.factories[extType]
 	r.mu.RUnlock()
@@ -223,7 +135,7 @@ func (r *ExtensionRegistry) CreateExtension(extType ExtensionType, config map[st
 type ValidatorExtension struct {
 	name      string
 	validator interfaces.Validator
-	metadata  ExtensionMetadata
+	metadata  interfaces.ExtensionMetadata
 }
 
 // NewValidatorExtension creates a new validator extension
@@ -231,7 +143,7 @@ func NewValidatorExtension(name string, validator interfaces.Validator) *Validat
 	return &ValidatorExtension{
 		name:      name,
 		validator: validator,
-		metadata: ExtensionMetadata{
+		metadata: interfaces.ExtensionMetadata{
 			Name:        name,
 			Version:     "1.0.0",
 			Description: "Custom validator extension",
@@ -239,25 +151,27 @@ func NewValidatorExtension(name string, validator interfaces.Validator) *Validat
 	}
 }
 
-func (e *ValidatorExtension) GetName() string        { return e.name }
-func (e *ValidatorExtension) GetType() ExtensionType { return ExtensionTypeValidator }
-func (e *ValidatorExtension) GetMetadata() ExtensionMetadata { return e.metadata }
+func (e *ValidatorExtension) GetName() string { return e.name }
+func (e *ValidatorExtension) GetType() interfaces.ExtensionType {
+	return interfaces.ExtensionTypeValidator
+}
+func (e *ValidatorExtension) GetMetadata() interfaces.ExtensionMetadata { return e.metadata }
 
-func (e *ValidatorExtension) Validate(input ExtensionInput) error {
-	if input.Type != ExtensionTypeValidator {
-		return fmt.Errorf("invalid input type: expected %s, got %s", ExtensionTypeValidator, input.Type)
+func (e *ValidatorExtension) Validate(input interfaces.ExtensionInput) error {
+	if input.Type != interfaces.ExtensionTypeValidator {
+		return fmt.Errorf("invalid input type: expected %s, got %s", interfaces.ExtensionTypeValidator, input.Type)
 	}
 	return nil
 }
 
-func (e *ValidatorExtension) Execute(ctx context.Context, input ExtensionInput) (ExtensionOutput, error) {
+func (e *ValidatorExtension) Execute(ctx context.Context, input interfaces.ExtensionInput) (interfaces.ExtensionOutput, error) {
 	block, ok := input.Data.(interfaces.Block)
 	if !ok {
-		return ExtensionOutput{Success: false}, fmt.Errorf("invalid input data: expected Block")
+		return interfaces.ExtensionOutput{Success: false}, fmt.Errorf("invalid input data: expected Block")
 	}
 
 	result := e.validator.Validate(ctx, block)
-	return ExtensionOutput{
+	return interfaces.ExtensionOutput{
 		Success: result.Valid,
 		Result:  result,
 	}, nil
@@ -267,7 +181,7 @@ func (e *ValidatorExtension) Execute(ctx context.Context, input ExtensionInput) 
 type HasherExtension struct {
 	name     string
 	hasher   interfaces.Hasher
-	metadata ExtensionMetadata
+	metadata interfaces.ExtensionMetadata
 }
 
 // NewHasherExtension creates a new hasher extension
@@ -275,7 +189,7 @@ func NewHasherExtension(name string, hasher interfaces.Hasher) *HasherExtension 
 	return &HasherExtension{
 		name:   name,
 		hasher: hasher,
-		metadata: ExtensionMetadata{
+		metadata: interfaces.ExtensionMetadata{
 			Name:        name,
 			Version:     "1.0.0",
 			Description: fmt.Sprintf("Hasher extension for %s algorithm", hasher.GetAlgorithm()),
@@ -283,29 +197,29 @@ func NewHasherExtension(name string, hasher interfaces.Hasher) *HasherExtension 
 	}
 }
 
-func (e *HasherExtension) GetName() string        { return e.name }
-func (e *HasherExtension) GetType() ExtensionType { return ExtensionTypeHasher }
-func (e *HasherExtension) GetMetadata() ExtensionMetadata { return e.metadata }
+func (e *HasherExtension) GetName() string                           { return e.name }
+func (e *HasherExtension) GetType() interfaces.ExtensionType         { return interfaces.ExtensionTypeHasher }
+func (e *HasherExtension) GetMetadata() interfaces.ExtensionMetadata { return e.metadata }
 
-func (e *HasherExtension) Validate(input ExtensionInput) error {
-	if input.Type != ExtensionTypeHasher {
-		return fmt.Errorf("invalid input type: expected %s, got %s", ExtensionTypeHasher, input.Type)
+func (e *HasherExtension) Validate(input interfaces.ExtensionInput) error {
+	if input.Type != interfaces.ExtensionTypeHasher {
+		return fmt.Errorf("invalid input type: expected %s, got %s", interfaces.ExtensionTypeHasher, input.Type)
 	}
 	return nil
 }
 
-func (e *HasherExtension) Execute(ctx context.Context, input ExtensionInput) (ExtensionOutput, error) {
+func (e *HasherExtension) Execute(ctx context.Context, input interfaces.ExtensionInput) (interfaces.ExtensionOutput, error) {
 	data, ok := input.Data.([]byte)
 	if !ok {
-		return ExtensionOutput{Success: false}, fmt.Errorf("invalid input data: expected []byte")
+		return interfaces.ExtensionOutput{Success: false}, fmt.Errorf("invalid input data: expected []byte")
 	}
 
 	hash, err := e.hasher.Hash(data)
 	if err != nil {
-		return ExtensionOutput{Success: false, Error: err.Error()}, err
+		return interfaces.ExtensionOutput{Success: false, Error: err.Error()}, err
 	}
 
-	return ExtensionOutput{
+	return interfaces.ExtensionOutput{
 		Success: true,
 		Result:  hash,
 		Metadata: map[string]any{
@@ -319,7 +233,7 @@ func (e *HasherExtension) Execute(ctx context.Context, input ExtensionInput) (Ex
 type MiddlewareExtension struct {
 	name       string
 	middleware func(context.Context, any) (any, error)
-	metadata   ExtensionMetadata
+	metadata   interfaces.ExtensionMetadata
 }
 
 // NewMiddlewareExtension creates a new middleware extension
@@ -327,7 +241,7 @@ func NewMiddlewareExtension(name string, middleware func(context.Context, any) (
 	return &MiddlewareExtension{
 		name:       name,
 		middleware: middleware,
-		metadata: ExtensionMetadata{
+		metadata: interfaces.ExtensionMetadata{
 			Name:        name,
 			Version:     "1.0.0",
 			Description: "Middleware extension for processing pipeline",
@@ -335,24 +249,26 @@ func NewMiddlewareExtension(name string, middleware func(context.Context, any) (
 	}
 }
 
-func (e *MiddlewareExtension) GetName() string        { return e.name }
-func (e *MiddlewareExtension) GetType() ExtensionType { return ExtensionTypeMiddleware }
-func (e *MiddlewareExtension) GetMetadata() ExtensionMetadata { return e.metadata }
+func (e *MiddlewareExtension) GetName() string { return e.name }
+func (e *MiddlewareExtension) GetType() interfaces.ExtensionType {
+	return interfaces.ExtensionTypeMiddleware
+}
+func (e *MiddlewareExtension) GetMetadata() interfaces.ExtensionMetadata { return e.metadata }
 
-func (e *MiddlewareExtension) Validate(input ExtensionInput) error {
-	if input.Type != ExtensionTypeMiddleware {
-		return fmt.Errorf("invalid input type: expected %s, got %s", ExtensionTypeMiddleware, input.Type)
+func (e *MiddlewareExtension) Validate(input interfaces.ExtensionInput) error {
+	if input.Type != interfaces.ExtensionTypeMiddleware {
+		return fmt.Errorf("invalid input type: expected %s, got %s", interfaces.ExtensionTypeMiddleware, input.Type)
 	}
 	return nil
 }
 
-func (e *MiddlewareExtension) Execute(ctx context.Context, input ExtensionInput) (ExtensionOutput, error) {
+func (e *MiddlewareExtension) Execute(ctx context.Context, input interfaces.ExtensionInput) (interfaces.ExtensionOutput, error) {
 	result, err := e.middleware(ctx, input.Data)
 	if err != nil {
-		return ExtensionOutput{Success: false, Error: err.Error()}, err
+		return interfaces.ExtensionOutput{Success: false, Error: err.Error()}, err
 	}
 
-	return ExtensionOutput{
+	return interfaces.ExtensionOutput{
 		Success: true,
 		Result:  result,
 	}, nil
@@ -360,17 +276,17 @@ func (e *MiddlewareExtension) Execute(ctx context.Context, input ExtensionInput)
 
 // ExtensionChain chains multiple extensions together
 type ExtensionChain struct {
-	extensions []Extension
+	extensions []interfaces.Extension
 }
 
 // NewExtensionChain creates a new extension chain
-func NewExtensionChain(extensions ...Extension) *ExtensionChain {
+func NewExtensionChain(extensions ...interfaces.Extension) *ExtensionChain {
 	return &ExtensionChain{extensions: extensions}
 }
 
 // Execute runs all extensions in the chain
-func (c *ExtensionChain) Execute(ctx context.Context, input ExtensionInput) ([]ExtensionOutput, error) {
-	outputs := make([]ExtensionOutput, 0, len(c.extensions))
+func (c *ExtensionChain) Execute(ctx context.Context, input interfaces.ExtensionInput) ([]interfaces.ExtensionOutput, error) {
+	outputs := make([]interfaces.ExtensionOutput, 0, len(c.extensions))
 	currentInput := input
 
 	for _, ext := range c.extensions {

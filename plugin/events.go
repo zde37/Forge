@@ -204,7 +204,7 @@ func (eb *EventBus) Publish(event *Event) error {
 			eb.wg.Add(1)
 			go func(s *Subscription, e *Event) {
 				defer eb.wg.Done()
-				eb.deliverEvent(s, e)
+				_ = eb.deliverEvent(s, e) // Async errors are logged internally
 			}(sub, event)
 		} else {
 			// Sync delivery

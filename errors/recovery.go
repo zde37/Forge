@@ -6,6 +6,8 @@ import (
 	"log"
 	"math"
 	"time"
+
+	"github.com/zde37/forge/interfaces"
 )
 
 // RetryConfig configures retry behavior
@@ -100,39 +102,14 @@ func (c *RetryConfig) calculateDelay(attempt int) time.Duration {
 	return time.Duration(delay)
 }
 
-// ErrorReporter defines the interface for error reporting
-type ErrorReporter interface {
-	// ReportError reports an error
-	ReportError(err error)
-
-	// ReportErrorWithContext reports an error with additional context
-	ReportErrorWithContext(err error, context map[string]any)
-
-	// GetErrors returns all reported errors
-	GetErrors() []error
-
-	// GetErrorCount returns the number of reported errors
-	GetErrorCount() int
-
-	// Clear clears all reported errors
-	Clear()
-}
-
 // DefaultErrorReporter implements a basic error reporter
 type DefaultErrorReporter struct {
 	errors []error
-	logger Logger
-}
-
-// Logger defines a simple logging interface
-type Logger interface {
-	Error(msg string, args ...any)
-	Warn(msg string, args ...any)
-	Info(msg string, args ...any)
+	logger interfaces.Logger
 }
 
 // NewDefaultErrorReporter creates a new default error reporter
-func NewDefaultErrorReporter(logger Logger) *DefaultErrorReporter {
+func NewDefaultErrorReporter(logger interfaces.Logger) *DefaultErrorReporter {
 	return &DefaultErrorReporter{
 		errors: []error{},
 		logger: logger,
@@ -157,7 +134,7 @@ func (r *DefaultErrorReporter) ReportErrorWithContext(err error, context map[str
 	// Add context to error if it's a ConsensusError
 	if ce, ok := err.(*ConsensusError); ok {
 		for k, v := range context {
-			ce.WithContext(k, v)
+			_ = ce.WithContext(k, v)
 		}
 	}
 

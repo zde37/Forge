@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/zde37/forge/interfaces"
 	"github.com/zde37/forge/mocks"
 	"go.uber.org/mock/gomock"
 )
@@ -12,125 +15,89 @@ import (
 func TestNewBaseWorker(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "cpu")
 
-	if worker == nil {
-		t.Fatal("NewBaseWorker returned nil")
-	}
+	require.NotNil(t, worker, "NewBaseWorker returned nil")
 
-	if worker.GetID() != "worker-1" {
-		t.Errorf("Expected ID 'worker-1', got '%s'", worker.GetID())
-	}
+	assert.Equal(t, "worker-1", worker.GetID(), "Expected ID 'worker-1'")
 
-	if worker.GetType() != "cpu" {
-		t.Errorf("Expected type 'cpu', got '%s'", worker.GetType())
-	}
+	assert.Equal(t, "cpu", worker.GetType(), "Expected type 'cpu'")
 
-	if !worker.IsEnabled() {
-		t.Error("Worker should be enabled by default")
-	}
+	assert.True(t, worker.IsEnabled(), "Worker should be enabled by default")
 
-	if worker.running {
-		t.Error("Worker should not be running initially")
-	}
+	assert.False(t, worker.running, "Worker should not be running initially")
 }
 
 func TestBaseWorkerEnableDisable(t *testing.T) {
 	worker := NewBaseWorker("worker-1", "cpu")
 
 	worker.Disable()
-	if worker.IsEnabled() {
-		t.Error("Worker should be disabled")
-	}
+	assert.False(t, worker.IsEnabled(), "Worker should be disabled")
 
 	worker.Enable()
-	if !worker.IsEnabled() {
-		t.Error("Worker should be enabled")
-	}
+	assert.True(t, worker.IsEnabled(), "Worker should be enabled")
 }
 
 func TestNewPool(t *testing.T) {
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
-	if pool == nil {
-		t.Fatal("NewPool returned nil")
-	}
+	require.NotNil(t, pool, "NewWorkerPool returned nil")
 
-	if pool.maxWorkers != 4 {
-		t.Errorf("Expected max workers 4, got %d", pool.maxWorkers)
-	}
+	assert.Equal(t, 4, pool.maxWorkers, "Expected max workers 4")
 
-	if pool.strategy != StrategyRoundRobin {
-		t.Errorf("Expected strategy %s, got %s", StrategyRoundRobin, pool.strategy)
-	}
+	assert.Equal(t, interfaces.StrategyRoundRobin, pool.strategy, "Expected strategy StrategyRoundRobin")
 
-	if pool.running {
-		t.Error("Pool should not be running initially")
-	}
+	assert.False(t, pool.running, "Pool should not be running initially")
 
-	if pool.workQueue == nil {
-		t.Error("Work queue should not be nil")
-	}
+	assert.NotNil(t, pool.workQueue, "Work queue should not be nil")
 
-	if pool.resultQueue == nil {
-		t.Error("Result queue should not be nil")
-	}
+	assert.NotNil(t, pool.resultQueue, "Result queue should not be nil")
 }
 
 func TestPoolAddWorker(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 	worker := mocks.NewMockWorker(ctrl)
 
 	worker.EXPECT().GetID().Return("worker-1").AnyTimes()
 
 	err := pool.AddWorker(worker)
-	if err != nil {
-		t.Fatalf("AddWorker failed: %v", err)
-	}
+	require.NoError(t, err, "AddWorker failed")
 
 	workers := pool.GetWorkers()
-	if len(workers) != 1 {
-		t.Errorf("Expected 1 worker, got %d", len(workers))
-	}
+	assert.Equal(t, 1, len(workers), "Expected 1 worker")
 }
 
 func TestPoolAddWorkerNil(t *testing.T) {
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
 	err := pool.AddWorker(nil)
-	if err == nil {
-		t.Error("AddWorker should fail with nil worker")
-	}
+	assert.Error(t, err, "AddWorker should fail with nil worker")
 }
 
 func TestPoolRemoveWorker(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 	worker := mocks.NewMockWorker(ctrl)
 
 	worker.EXPECT().GetID().Return("worker-1").AnyTimes()
 
-	pool.AddWorker(worker)
+	require.NoError(t, pool.AddWorker(worker))
 	err := pool.RemoveWorker("worker-1")
 
-	if err != nil {
-		t.Fatalf("RemoveWorker failed: %v", err)
-	}
+	require.NoError(t, err, "RemoveWorker should not fail")
 
 	workers := pool.GetWorkers()
-	if len(workers) != 0 {
-		t.Errorf("Expected 0 workers after removal, got %d", len(workers))
-	}
+	assert.Equal(t, 0, len(workers), "Expected 0 workers after removal")
 }
 
 func TestPoolGetWorkers(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
 	worker1 := mocks.NewMockWorker(ctrl)
 	worker1.EXPECT().GetID().Return("worker-1").AnyTimes()
@@ -138,67 +105,51 @@ func TestPoolGetWorkers(t *testing.T) {
 	worker2 := mocks.NewMockWorker(ctrl)
 	worker2.EXPECT().GetID().Return("worker-2").AnyTimes()
 
-	pool.AddWorker(worker1)
-	pool.AddWorker(worker2)
+	require.NoError(t, pool.AddWorker(worker1))
+	require.NoError(t, pool.AddWorker(worker2))
 
 	workers := pool.GetWorkers()
-	if len(workers) != 2 {
-		t.Errorf("Expected 2 workers, got %d", len(workers))
-	}
+	assert.Equal(t, 2, len(workers), "Expected 2 workers")
 
 	// Ensure it returns a copy
 	workers[0] = nil
 	actualWorkers := pool.GetWorkers()
-	if actualWorkers[0] == nil {
-		t.Error("GetWorkers should return a copy, not the original slice")
-	}
+	assert.NotNil(t, actualWorkers[0], "GetWorkers should return a copy, not the original slice")
 }
 
 func TestPoolGetMetrics(t *testing.T) {
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
 	metrics := pool.GetMetrics()
 
-	if metrics == nil {
-		t.Fatal("GetMetrics returned nil")
-	}
+	require.NotNil(t, metrics, "GetMetrics returned nil")
 
 	metrics.mu.RLock()
 	defer metrics.mu.RUnlock()
 
-	if metrics.totalJobs != 0 {
-		t.Error("Initial total jobs should be 0")
-	}
+	assert.Equal(t, uint64(0), metrics.totalJobs, "Initial total jobs should be 0")
 
-	if metrics.completedJobs != 0 {
-		t.Error("Initial completed jobs should be 0")
-	}
+	assert.Equal(t, uint64(0), metrics.completedJobs, "Initial completed jobs should be 0")
 }
 
 func TestNewPoolMetrics(t *testing.T) {
 	metrics := NewPoolMetrics()
 
-	if metrics == nil {
-		t.Fatal("NewPoolMetrics returned nil")
-	}
+	require.NotNil(t, metrics, "NewPoolMetrics returned nil")
 
-	if metrics.workerMetrics == nil {
-		t.Error("Worker metrics map should not be nil")
-	}
+	assert.NotNil(t, metrics.workerMetrics, "Worker metrics map should not be nil")
 }
 
 func TestDistributionStrategies(t *testing.T) {
-	strategies := []DistributionStrategy{
-		StrategyRoundRobin,
-		StrategyLeastBusy,
-		StrategyRandom,
-		StrategyBroadcast,
+	strategies := []interfaces.DistributionStrategy{
+		interfaces.StrategyRoundRobin,
+		interfaces.StrategyLeastBusy,
+		interfaces.StrategyRandom,
+		interfaces.StrategyBroadcast,
 	}
 
 	for _, strategy := range strategies {
-		if strategy == "" {
-			t.Error("Distribution strategy should not be empty")
-		}
+		assert.NotEmpty(t, strategy, "Distribution strategy should not be empty")
 	}
 }
 
@@ -206,7 +157,7 @@ func TestPoolStartStop(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	pool := NewPool(2, StrategyRoundRobin)
+	pool := NewWorkerPool(2, interfaces.StrategyRoundRobin)
 	ctx := context.Background()
 
 	worker := mocks.NewMockWorker(ctrl)
@@ -214,35 +165,27 @@ func TestPoolStartStop(t *testing.T) {
 	worker.EXPECT().Start(gomock.Any()).Return(nil).AnyTimes()
 	worker.EXPECT().Stop().Return(nil).AnyTimes()
 
-	pool.AddWorker(worker)
+	require.NoError(t, pool.AddWorker(worker))
 
 	err := pool.Start(ctx)
-	if err != nil {
-		t.Fatalf("Start failed: %v", err)
-	}
+	require.NoError(t, err, "Start should not fail")
 
-	if !pool.running {
-		t.Error("Pool should be running")
-	}
+	assert.True(t, pool.running, "Pool should be running")
 
 	// Give it a moment to start
 	time.Sleep(10 * time.Millisecond)
 
 	err = pool.Stop(ctx)
-	if err != nil {
-		t.Fatalf("Stop failed: %v", err)
-	}
+	require.NoError(t, err, "Stop should not fail")
 
-	if pool.running {
-		t.Error("Pool should not be running")
-	}
+	assert.False(t, pool.running, "Pool should not be running")
 }
 
 func TestPoolSubmitWork(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	pool := NewPool(2, StrategyRoundRobin)
+	pool := NewWorkerPool(2, interfaces.StrategyRoundRobin)
 	ctx := context.Background()
 
 	worker := mocks.NewMockWorker(ctrl)
@@ -251,9 +194,12 @@ func TestPoolSubmitWork(t *testing.T) {
 	worker.EXPECT().Stop().Return(nil).AnyTimes()
 	worker.EXPECT().Process(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 
-	pool.AddWorker(worker)
-	pool.Start(ctx)
-	defer pool.Stop(ctx)
+	require.NoError(t, pool.AddWorker(worker))
+	require.NoError(t, pool.Start(ctx))
+	defer func() {
+		err := pool.Stop(ctx)
+		require.NoError(t, err)
+	}()
 
 	// Give it a moment to start
 	time.Sleep(10 * time.Millisecond)
@@ -261,39 +207,29 @@ func TestPoolSubmitWork(t *testing.T) {
 	workPackage := mocks.NewMockWorkPackage(ctrl)
 
 	err := pool.Submit(workPackage)
-	if err != nil {
-		t.Errorf("Submit failed: %v", err)
-	}
+	assert.NoError(t, err, "Submit failed")
 }
 
 func TestPoolIsRunning(t *testing.T) {
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
-	if pool.IsRunning() {
-		t.Error("Pool should not be running initially")
-	}
+	assert.False(t, pool.IsRunning(), "Pool should not be running initially")
 
 	pool.running = true
 
-	if !pool.IsRunning() {
-		t.Error("Pool should be running")
-	}
+	assert.True(t, pool.IsRunning(), "Pool should be running")
 }
 
 func TestPoolGetStrategy(t *testing.T) {
-	pool := NewPool(4, StrategyLeastBusy)
+	pool := NewWorkerPool(4, interfaces.StrategyLeastBusy)
 
-	if pool.GetStrategy() != StrategyLeastBusy {
-		t.Errorf("Expected strategy %s, got %s", StrategyLeastBusy, pool.GetStrategy())
-	}
+	assert.Equal(t, interfaces.StrategyLeastBusy, pool.GetStrategy(), "Expected strategy StrategyLeastBusy")
 }
 
 func TestPoolSetStrategy(t *testing.T) {
-	pool := NewPool(4, StrategyRoundRobin)
+	pool := NewWorkerPool(4, interfaces.StrategyRoundRobin)
 
-	pool.SetStrategy(StrategyLeastBusy)
+	pool.SetStrategy(interfaces.StrategyLeastBusy)
 
-	if pool.GetStrategy() != StrategyLeastBusy {
-		t.Errorf("Expected strategy %s, got %s", StrategyLeastBusy, pool.GetStrategy())
-	}
+	assert.Equal(t, interfaces.StrategyLeastBusy, pool.GetStrategy(), "Expected strategy StrategyLeastBusy")
 }
