@@ -1,4 +1,4 @@
-module github.com/zde37/forge
+module zde37.com/forge
 
 go 1.24.1
 

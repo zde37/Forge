@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"hash"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 	"golang.org/x/crypto/blake2b"
 	"golang.org/x/crypto/blake2s"
 	"golang.org/x/crypto/sha3"

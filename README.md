@@ -18,7 +18,7 @@ Forge is a flexible, production-ready framework for building blockchain consensu
 ## 🚀 Installation
 
 ```bash
-go get github.com/zde37/forge
+go get zde37.com/forge
 ```
 
 ### Requirements
@@ -48,8 +48,8 @@ import (
     "context"
     "log"
 
-    "github.com/zde37/forge/builder"
-    "github.com/zde37/forge/interfaces"
+    "zde37.com/forge/builder"
+    "zde37.com/forge/interfaces"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // Prometheus type constants

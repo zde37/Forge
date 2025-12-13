@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // BaseRule provides a basic implementation of ConsensusRule

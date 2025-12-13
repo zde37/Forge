@@ -19,7 +19,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // AdaptiveDifficultyCalculator implements a more responsive difficulty adjustment

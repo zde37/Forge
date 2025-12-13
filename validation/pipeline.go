@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // Pipeline implements the ValidationPipeline interface

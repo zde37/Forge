@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // ExtensionRegistry manages extensions

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/zde37/forge/hash"
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/hash"
+	"zde37.com/forge/interfaces"
 	"maps"
 )
 

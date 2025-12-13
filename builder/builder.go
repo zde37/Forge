@@ -7,8 +7,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/zde37/forge/interfaces"
-	"github.com/zde37/forge/plugin"
+	"zde37.com/forge/interfaces"
+	"zde37.com/forge/plugin"
 )
 
 // ConsensusBuilder provides a fluent API for configuring consensus implementations

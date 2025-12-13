@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // BaseWorker provides a basic implementation of the Worker interface

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 	"maps"
 )
 

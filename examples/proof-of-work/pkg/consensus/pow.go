@@ -10,14 +10,14 @@ import (
 
 	"encoding/hex"
 
-	"github.com/zde37/forge/examples/proof-of-work/pkg/blockchain"
-	"github.com/zde37/forge/examples/proof-of-work/pkg/miner"
-	"github.com/zde37/forge/examples/proof-of-work/pkg/validator"
-	"github.com/zde37/forge/hash"
-	"github.com/zde37/forge/interfaces"
-	"github.com/zde37/forge/plugin"
-	"github.com/zde37/forge/validation"
-	"github.com/zde37/forge/worker"
+	"zde37.com/forge/examples/proof-of-work/pkg/blockchain"
+	"zde37.com/forge/examples/proof-of-work/pkg/miner"
+	"zde37.com/forge/examples/proof-of-work/pkg/validator"
+	"zde37.com/forge/hash"
+	"zde37.com/forge/interfaces"
+	"zde37.com/forge/plugin"
+	"zde37.com/forge/validation"
+	"zde37.com/forge/worker"
 )
 
 // ProofOfWork implements a complete PoW consensus using the Forge framework

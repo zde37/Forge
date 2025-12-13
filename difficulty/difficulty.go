@@ -3,7 +3,7 @@ package difficulty
 import (
 	"fmt"
 
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/interfaces"
 )
 
 // Validator provides difficulty validation utilities

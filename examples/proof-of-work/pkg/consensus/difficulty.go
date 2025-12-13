@@ -4,8 +4,8 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/zde37/forge/examples/proof-of-work/pkg/blockchain"
-	"github.com/zde37/forge/interfaces"
+	"zde37.com/forge/examples/proof-of-work/pkg/blockchain"
+	"zde37.com/forge/interfaces"
 )
 
 const (

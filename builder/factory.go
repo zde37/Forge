@@ -3,8 +3,8 @@ package builder
 import (
 	"context"
 
-	"github.com/zde37/forge/interfaces"
-	"github.com/zde37/forge/plugin"
+	"zde37.com/forge/interfaces"
+	"zde37.com/forge/plugin"
 )
 
 // Factory provides pre-configured builders for common consensus setups

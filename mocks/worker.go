@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	interfaces "github.com/zde37/forge/interfaces"
+	interfaces "zde37.com/forge/interfaces"
 	gomock "go.uber.org/mock/gomock"
 )
 

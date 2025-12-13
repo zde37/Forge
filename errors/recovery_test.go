@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/zde37/forge/mocks"
+	"zde37.com/forge/mocks"
 	"go.uber.org/mock/gomock"
 )
 

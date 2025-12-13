@@ -6,10 +6,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/zde37/forge/hash"
-	"github.com/zde37/forge/interfaces"
-	"github.com/zde37/forge/worker"
-	"github.com/zde37/forge/examples/proof-of-work/pkg/blockchain"
+	"zde37.com/forge/hash"
+	"zde37.com/forge/interfaces"
+	"zde37.com/forge/worker"
+	"zde37.com/forge/examples/proof-of-work/pkg/blockchain"
 )
 
 // Miner implements the Worker interface for Proof of Work mining
